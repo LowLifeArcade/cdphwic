@@ -145,7 +145,7 @@ describe('request operations UI', () => {
         expect(distributorOrder).not.toContain('Extra Units from Recommended Cases');
         expect(distributorOrder).toContain('Cases to Plan');
         expect(drawer).toContain('>Clear</button>');
-        expect(drawer).toContain('choose Clear, then save Issuance');
+        expect(drawer).toContain('choose Save at the bottom of Issuance. To release an assignment, choose Clear, then Save.');
     });
 
     it('lets staff clear a planned distributor order from its Distributor Order panel', () => {
@@ -173,7 +173,7 @@ describe('request operations UI', () => {
 
         expect(drawer).toContain('v-if="canAccessShipping" ref="shippingSection"');
         expect(drawer).toContain('Save the issuance and supply plan before creating a shipment.');
-        expect(drawer).toContain('choose Clear, then save Issuance');
+        expect(drawer).toContain('choose Save at the bottom of Issuance. To release an assignment, choose Clear, then Save.');
         expect(drawer.indexOf('v-if="error" class="form-error" role="alert">{{error}}</p>')).toBeLessThan(drawer.indexOf('class="staff-save-action"'));
     });
 });

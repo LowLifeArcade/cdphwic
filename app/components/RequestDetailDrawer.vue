@@ -864,7 +864,7 @@ async function saveAgencyUpdate() {
             <fieldset class="local-surplus-assignment" :class="{'local-surplus-assignment-empty':!localAgencySurplusLots(authorization,formulaIndex).length}">
                 <div class="transfer-heading"><h4>On Hand</h4></div>
                 <div v-if="localAgencySurplusLots(authorization,formulaIndex).length" class="local-surplus-lots">
-                    <p class="muted-copy">Available units are shown for each lot. Enter the number to assign, then save Issuance. To release an assignment, choose Clear, then save Issuance.</p>
+                    <p class="muted-copy">Available units are shown for each lot. Enter the number to assign, then choose Save at the bottom of Issuance. To release an assignment, choose Clear, then Save.</p>
                     <div v-for="lot in localAgencySurplusLots(authorization,formulaIndex)" :key="lot.id" class="local-surplus-lot">
                         <div class="surplus-lot-info"><strong>{{surplusLotFormulaDescription(lot, products ?? [])}}</strong><small>{{lot.clinicName||'Clinic not specified'}}</small><small>Exp {{formatDisplayDate(lot.expirationDate)}}</small><span>{{localSurplusAvailable(lot,formulaIndex)}} {{unitLabel(localSurplusAvailable(lot,formulaIndex))}} available</span></div>
                         <div class="local-surplus-assign-control">
