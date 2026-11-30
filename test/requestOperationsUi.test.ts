@@ -158,6 +158,13 @@ describe('request operations UI', () => {
         expect(drawer).toContain('Are you sure you want to clear this planned distributor order?');
     });
 
+    it('blocks new distributor orders when no additional order is needed while keeping planned orders clearable', () => {
+        expect(distributorOrder).toContain('<template v-if="plan.cases !== 0">');
+        expect(distributorOrder).toContain('Current supply covers the approved quantity. Clear any existing planned orders below if they are no longer needed.');
+        expect(distributorOrder.indexOf('class="planned-orders"')).toBeGreaterThan(distributorOrder.indexOf('class="order-fields"'));
+        expect(distributorOrder).toContain('emit(\'clearOrder\',order.index)');
+    });
+
     it('shows the recommended order before distributor fields and keeps the Supply Plan below', () => {
         expect(distributorOrder.indexOf('aria-label="Recommended order"')).toBeLessThan(distributorOrder.indexOf('class="order-fields"'));
         expect(distributorOrder.indexOf('<slot :preview="preview"')).toBeGreaterThan(distributorOrder.indexOf('</section>'));

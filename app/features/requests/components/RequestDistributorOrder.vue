@@ -62,6 +62,7 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
         </div>
         <p v-if="plan.supply.total <= 0" class="muted-copy">–</p>
         <template v-else>
+            <template v-if="plan.cases !== 0">
             <p class="muted-copy" v-if="!issuanceSaved">Save Issuance before saving a distributor order plan.</p>
             <p class="muted-copy" v-else-if="!validUnitSize(unitsPerCase)">Set Units per Case in Issuance to plan this order.</p>
             <p v-if="distributorStatus === 'error'" class="form-error" role="alert">Distributors could not be loaded.
@@ -91,6 +92,8 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
                 <button class="button button-secondary" type="button" :disabled="!canSave" @click="saveOrder">Save Planned Order</button>
             </div>
             <p v-if="feedback" :class="feedback.failed ? 'form-error' : 'muted-copy'" :role="feedback.failed ? 'alert' : 'status'">{{ feedback.message }}</p>
+            </template>
+            <p v-else class="muted-copy">Current supply covers the approved quantity. Clear any existing planned orders below if they are no longer needed.</p>
         </template>
         <div v-if="plannedOrders.length" class="planned-orders" aria-label="Planned distributor orders">
             <div v-for="order in plannedOrders" :key="order.index" class="planned-order">
