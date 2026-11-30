@@ -95,7 +95,7 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
 .order-fields {display:flex;flex-wrap:wrap;gap:10px;align-items:end;}
 .order-fields .field-label {flex:1 1 140px;margin:0;}
 .order-fields .order-cases {flex:0 0 88px;}
-.order-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:10px;}
+.order-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin:14px 0 16px;}
 .planned-orders {display:grid;margin:0 0 10px;}
 .planned-order {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:.9rem;}
 </style>
