@@ -979,7 +979,6 @@ async function upload(kind: string, event: Event) {
                             required
                         >
                             <option value="">Select reason</option>
-                            <option value="Request fulfillment">Request fulfillment</option>
                             <option
                                 v-if="selected && daysRemaining(selected.expirationDate, localDate()) >= 45 && daysRemaining(selected.expirationDate, localDate()) <= 60"
                                 value="Donation"
@@ -989,8 +988,9 @@ async function upload(kind: string, event: Event) {
                             <option value="Inventory correction">Inventory correction</option>
                         </select></label
                     >
+                    <p v-if="modal === 'deduct'">For inventory corrections only. To fulfill a request, use Use in Request.</p>
                     <label v-if="modal === 'forecast' || (reviewer && ['deduct', 'destroy'].includes(modal))"
-                        >Request / reference<input
+                        >{{modal==='deduct'?'Inventory correction reference':'Request / reference'}}<input
                             v-model="input.requestRef"
                             :required="modal !== 'forecast'" /></label
                     >

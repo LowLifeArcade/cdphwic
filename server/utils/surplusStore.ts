@@ -166,6 +166,7 @@ export async function executeSurplusCommand(
             );
         }
     } else if (c.kind === 'deduct') {
+        if(c.reason==='Request fulfillment')fail('Use Use in Request to fulfill a request.');
         if (!c.reason?.trim() || (isReviewer(user) && !c.requestRef?.trim())) fail('A request/reference and reason are required.');
         if (c.reason === 'Destruction') {
             if (!c.confirmerName?.trim() || !c.date || !validDate(c.date) || c.date > today)
@@ -177,7 +178,6 @@ export async function executeSurplusCommand(
         } else {
             const donationWindowStart = new Date(Date.parse(today + 'T00:00:00Z') + 45 * 86400000).toISOString().slice(0, 10);
             const donationWindowEnd = new Date(Date.parse(today + 'T00:00:00Z') + 60 * 86400000).toISOString().slice(0, 10);
-            if(c.reason==='Request fulfillment'&&daysRemaining(lot!.expirationDate,today)<=60)fail('Only surplus with more than 60 days before expiration can be used for a request.');
             guard('EXISTS(SELECT 1 FROM surplus_lots WHERE id=? AND expiration_date>=? AND on_hand-reserved>=?)', [
                 lot!.id, c.reason === 'Donation' ? donationWindowStart : today, quantity,
             ]);

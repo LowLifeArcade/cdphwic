@@ -6,6 +6,13 @@ const actor = getDemoUser('admin');
 const agencyActor = getDemoUser('agency');
 const variant = { formulaName: 'Fortini', form: 'ready-to-feed', flavor: '', expirationDate: '2027-01-01' };
 describe('atomic surplus inventory', () => {
+    it('rejects request fulfillment through generic inventory deductions', async () => {
+        const {db}=surplusDb();
+        const lot=await ensureSurplusLot(db,10,variant);
+        await executeSurplusCommand(db,actor,{kind:'reconcile',operationId:'request-deduct-count',lotId:lot.id,quantity:4,expectedVersion:0,reason:'Count'},'2026-10-26');
+        await expect(executeSurplusCommand(db,actor,{kind:'deduct',operationId:'generic-request-deduct',lotId:lot.id,quantity:1,expectedVersion:1,reason:'Request fulfillment',requestRef:'REQ-123'},'2026-10-26')).rejects.toThrow('Use Use in Request to fulfill a request.');
+        expect(await db.prepare('SELECT on_hand FROM surplus_lots WHERE id=?').bind(lot.id).first('on_hand')).toBe(4);
+    });
     it('limits agency commands to attested reconciliations of their own stock', async () => {
         const { db } = surplusDb();
         const lot = await ensureSurplusLot(db, 10, variant);
