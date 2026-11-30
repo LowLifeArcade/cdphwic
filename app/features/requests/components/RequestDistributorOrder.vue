@@ -47,12 +47,6 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
 <template>
     <section class="distributor-order" aria-label="Distributor Order">
         <h4>Distributor Order</h4>
-        <div v-if="plannedOrders.length" class="planned-orders" aria-label="Planned distributor orders">
-            <div v-for="order in plannedOrders" :key="order.index" class="planned-order">
-                <span>{{order.distributor}} · {{order.cases}} {{order.cases===1?'case':'cases'}}</span>
-                <button class="text-button" type="button" :disabled="busy" @click="emit('clearOrder',order.index)">Clear order</button>
-            </div>
-        </div>
         <p v-if="plan.supply.total <= 0" class="muted-copy">–</p>
         <template v-else>
             <p class="muted-copy" v-if="!issuanceSaved">Save Issuance before saving a distributor order plan.</p>
@@ -85,6 +79,12 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
             </div>
             <p v-if="feedback" :class="feedback.failed ? 'form-error' : 'muted-copy'" :role="feedback.failed ? 'alert' : 'status'">{{ feedback.message }}</p>
         </template>
+        <div v-if="plannedOrders.length" class="planned-orders" aria-label="Planned distributor orders">
+            <div v-for="order in plannedOrders" :key="order.index" class="planned-order">
+                <span>{{order.distributor}} · {{order.cases}} {{order.cases===1?'case':'cases'}}</span>
+                <button class="text-button" type="button" :disabled="busy" @click="emit('clearOrder',order.index)">Clear order</button>
+            </div>
+        </div>
     </section>
     <slot :preview="preview" />
 </template>

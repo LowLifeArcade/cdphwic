@@ -150,6 +150,7 @@ describe('request operations UI', () => {
     it('lets staff clear a planned distributor order from its Distributor Order panel', () => {
         expect(distributorOrder).toContain('plannedOrders');
         expect(distributorOrder).toContain('Clear order');
+        expect(distributorOrder.indexOf('class="order-fields"')).toBeLessThan(distributorOrder.indexOf('class="planned-orders"'));
         expect(drawer).toContain('@clear-order="clearDistributorOrder"');
         expect(drawer).toContain('Are you sure you want to clear this planned distributor order?');
     });
