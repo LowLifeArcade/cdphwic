@@ -151,7 +151,7 @@ describe('request operations UI', () => {
         expect(distributorOrder).toContain('plannedOrders');
         expect(distributorOrder).toContain('Clear order');
         expect(distributorOrder.indexOf('class="order-fields"')).toBeLessThan(distributorOrder.indexOf('class="planned-orders"'));
-        expect(distributorOrder).toMatch(/\.order-actions \{[^}]*gap:12px;[^}]*margin:14px 0 16px;/);
+        expect(distributorOrder).toMatch(/\.order-actions \{[^}]*gap:12px;[^}]*margin:4px 0 10px;/);
         expect(drawer).toContain('@clear-order="clearDistributorOrder"');
         expect(drawer).toContain('Are you sure you want to clear this planned distributor order?');
     });
