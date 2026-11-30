@@ -596,7 +596,7 @@ async function upload(kind: string, event: Event) {
         </header>
         <div class="surplus-filters">
             <label
-                >Search formula<input
+                >Search Formula<input
                     v-model="search"
                     placeholder="Formula, form or flavor" /></label
             ><label v-if="reviewer"
@@ -868,11 +868,11 @@ async function upload(kind: string, event: Event) {
                                 <option v-for="product in correctionProducts" :key="product.id" :value="String(product.id)">{{ surplusProductLabel(product) }}</option>
                             </select>
                         </label>
-                        <label>Corrected expiration date<input v-model="input.correctedExpirationDate" type="date" required /></label>
+                        <label>Corrected Expiration Date<input v-model="input.correctedExpirationDate" type="date" required /></label>
                         <label>Corrected Units<input v-model.number="input.quantity" type="number" min="0" step="1" required /></label>
-                        <label>Correction explanation<textarea v-model="input.reason" rows="2" required></textarea></label>
-                        <label>Correcting staff name<input v-model="input.confirmerName" required /></label>
-                        <label>Correction date<input v-model="input.date" type="date" :max="localDate()" required /></label>
+                        <label>Correction Explanation<textarea v-model="input.reason" rows="2" required></textarea></label>
+                        <label>Correcting Staff Name<input v-model="input.confirmerName" required /></label>
+                        <label>Correction Date<input v-model="input.date" type="date" :max="localDate()" required /></label>
                     </div>
                     <div class="correction-feedback">
                         <p v-if="message" role="alert">{{ message }}</p>
@@ -911,11 +911,11 @@ async function upload(kind: string, event: Event) {
                             >Formula Description<div class="surplus-formula-picker"><input v-model="formulaSearch" class="form-input" type="search" placeholder="Search formula name or description" autocomplete="off" @input="updateSurplusFormulaSearch"/><div v-if="!input.formulaName" class="surplus-formula-options" role="listbox" aria-label="Matching formula descriptions"><button v-for="product in filteredSurplusProducts" :key="product.id" type="button" role="option" @click="selectSurplusProduct(product)">{{ surplusProductLabel(product) }}</button><small v-if="formulaSearch.trim() && !filteredSurplusProducts.length">No matching formulas.</small></div><small v-if="input.formulaName">Selected: {{ selectedPackageDescriptions.get(input.packaging) || input.formulaName }}</small></div><small v-if="productError" role="alert">The product catalog could not be loaded. Close and try again.</small><small v-else-if="!surplusFormulaNames.length">No active formula products are available in the Products list.</small></label
                         ><label
                             >Form<select v-model="input.form" class="form-input" required :disabled="!surplusAvailableForms.length" @change="selectSurplusForm"><option value="">Select a form</option><option v-for="form in surplusAvailableForms" :key="form" :value="form">{{formulaFormLabel(form)}}</option></select></label
-                        ><label>Flavor<select v-model="selectedSurplusFlavor" class="form-input" required :disabled="!input.form" @change="selectSurplusFlavor(selectedSurplusFlavor)"><option value="__unselected__">Select a flavor</option><option v-for="flavor in surplusAvailableFlavors" :key="flavor||'unflavored'" :value="flavor||'__unflavored__'">{{flavor||'Unflavored'}}</option></select></label
-                        ><label v-if="surplusAvailablePackagings.length>1">Package size<select v-model="input.packaging" class="form-input" required><option value="">Select a package size</option><option v-for="packaging in surplusAvailablePackagings" :key="packaging" :value="packaging">{{ selectedPackageDescriptions.get(packaging) || packaging }}</option></select></label
-                        ><label v-else-if="surplusAvailablePackagings.length===1">Package size<input class="form-input" :value="selectedPackageDescriptions.get(surplusAvailablePackagings[0]!) || surplusAvailablePackagings[0]" disabled/></label
+                        ><label>Flavor<select v-model="selectedSurplusFlavor" class="form-input" required :disabled="!input.form" @change="selectSurplusFlavor(selectedSurplusFlavor)"><option value="__unselected__">Select a Flavor</option><option v-for="flavor in surplusAvailableFlavors" :key="flavor||'unflavored'" :value="flavor||'__unflavored__'">{{flavor||'Unflavored'}}</option></select></label
+                        ><label v-if="surplusAvailablePackagings.length>1">Package Size<select v-model="input.packaging" class="form-input" required><option value="">Select a Package Size</option><option v-for="packaging in surplusAvailablePackagings" :key="packaging" :value="packaging">{{ selectedPackageDescriptions.get(packaging) || packaging }}</option></select></label
+                        ><label v-else-if="surplusAvailablePackagings.length===1">Package Size<input class="form-input" :value="selectedPackageDescriptions.get(surplusAvailablePackagings[0]!) || surplusAvailablePackagings[0]" disabled/></label
                     ></template>
-                    <label v-if="['new','forecast','review','confirm','assign-clinic'].includes(modal)">{{modal==='confirm'?'Actual storage clinic':'Storage clinic'}}<select v-model="input.clinicId" :required="modal==='assign-clinic'" :disabled="clinicStatus==='pending'"><option value="">Clinic not specified</option><option v-for="c in formClinics?.clinics" :key="c.id" :value="c.id">{{c.clinicName}}</option></select></label>
+                    <label v-if="['new','forecast','review','confirm','assign-clinic'].includes(modal)">{{modal==='confirm'?'Actual Storage Clinic':'Storage Clinic'}}<select v-model="input.clinicId" :required="modal==='assign-clinic' || modal==='new'" :disabled="clinicStatus==='pending'"><option value="">Clinic Not Specified</option><option v-for="c in formClinics?.clinics" :key="c.id" :value="c.id">{{c.clinicName}}</option></select></label>
                     <p v-if="clinicError &amp;&amp; ['new','forecast','review','confirm','assign-clinic'].includes(modal)" role="alert">Clinics could not be loaded. Close and try again.</p>
                     <label
                         v-if="
@@ -939,7 +939,7 @@ async function upload(kind: string, event: Event) {
                         this replaces the current balance for this formula, form, flavor and expiration.
                     </p>
                     <label v-if="['new', 'review', 'confirm', 'correct-expiry'].includes(modal)"
-                        >Expiration date<input
+                        >Expiration Date<input
                             v-model="input.expirationDate"
                             :readonly="modal === 'review' && !!report?.expiration_date"
                             type="date"
@@ -991,11 +991,11 @@ async function upload(kind: string, event: Event) {
                     >
                     <template v-if="['confirm', 'destroy', 'donate'].includes(modal)||modal==='new'"
                         ><label
-                            >{{ modal === 'donate' ? 'Staff name attesting to donation' : 'Staff name' }}<input
+                            >{{ modal === 'donate' ? 'Staff Name Attesting to Donation' : 'Staff Name' }}<input
                                 v-model="input.confirmerName"
                                 required /></label
                         ><label
-                            >{{ modal === 'destroy' ? 'Verified destruction date' : modal === 'donate' ? 'Donation date' : 'Physical count date'
+                            >{{ modal === 'destroy' ? 'Verified Destruction Date' : modal === 'donate' ? 'Donation Date' : 'Physical Count Date'
                             }}<input
                                 v-model="input.date"
                                 type="date"

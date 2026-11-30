@@ -18,8 +18,8 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('v-model="input.form" class="form-input" required :disabled="!surplusAvailableForms.length" @change="selectSurplusForm"');
   expect(page).toContain('surplusCatalogVariants(productData.value?.products??[])');
   expect(page).toContain('input.form=\'\';input.flavor=\'\';');
-  expect(page).toContain('Select a flavor');
-  expect(page).toContain('Package size');
+  expect(page).toContain('Select a Flavor');
+  expect(page).toContain('Package Size');
   expect(page).toContain('v-for="packaging in surplusAvailablePackagings"');
   expect(page).toContain('packaging:input.packaging');
   expect(page).not.toContain('v-model="input.formulaName"\n');
@@ -62,8 +62,8 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('Record Donation');
   expect(page).toContain("start('donate',lot)");
   expect(page).toContain("start('destroy',selected)");
-  expect(page).toContain('Staff name attesting to donation');
-  expect(page).toContain('Donation date');
+  expect(page).toContain('Staff Name Attesting to Donation');
+  expect(page).toContain('Donation Date');
  });
 
  it('allows corrections from history while leaving original movement rows visible',()=>{
@@ -75,7 +75,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('h.actor_name');
   expect(page).toContain('h.correction_target');
   expect(page).toContain('correctionOf:correctionTarget.value.id');
-  expect(page).toContain('Correction explanation');
+  expect(page).toContain('Correction Explanation');
   expect(page).toContain('class="correction-form"');
   expect(page).toContain('class="history-entry correction-original-entry"');
   expect(page).toContain('class="correction-fields"');
@@ -103,6 +103,11 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain("v-if=\"['confirm', 'destroy', 'donate'].includes(modal)||modal==='new'\"");
   expect(page).toContain("if (modal.value === 'new' || modal.value === 'review')");
   expect(page).toContain("kind: ['new', 'review'].includes(modal.value)");
+  expect(page).toContain(':required="modal===\'assign-clinic\' || modal===\'new\'"');
+  expect(page).toContain("modal==='confirm'?'Actual Storage Clinic':'Storage Clinic'");
+  expect(page).toContain('>Expiration Date<input');
+  expect(page).toContain(": 'Staff Name' }}<input");
+  expect(page).toContain('Physical Count Date');
  });
 
  it('asks users to confirm expired dates before saving a physical count',()=>{
