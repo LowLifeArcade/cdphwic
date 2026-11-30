@@ -95,6 +95,13 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain("kind: ['new', 'review'].includes(modal.value)");
  });
 
+ it('asks users to confirm expired dates before saving a physical count',()=>{
+  expect(page).toContain('Expiration date is before today. Check that it was entered correctly.');
+  expect(page).toContain('Expired units will be quarantined and unavailable for use.');
+  expect(page).toContain('I confirmed that this expiration date is correct.');
+  expect(page).toContain('if (expiredCountWarning.value && !confirmedExpiredDate.value)');
+ });
+
  it('renders Inventory and Transfers as color-coded accessible tabs',()=>{
   expect(page).toContain('role="tablist"');
   expect(page).toContain('role="tab"');

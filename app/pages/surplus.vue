@@ -391,6 +391,9 @@ const matchingRecordedLot = computed(() => {
 });
 const confirmedReplacement = ref(false);
 watch([matchingRecordedLot, () => input.quantity], () => { confirmedReplacement.value = false; }, { flush: 'sync' });
+const expiredCountWarning = computed(() => modal.value === 'new' && !!input.expirationDate && input.expirationDate < localDate());
+const confirmedExpiredDate = ref(false);
+watch([() => modal.value, () => input.expirationDate], () => { confirmedExpiredDate.value = false; }, { flush: 'sync' });
 const recordedSurplusAction = computed(() => {
     if (modal.value !== 'new' || reviewer.value || !input.expirationDate) return '';
     const disposition = surplusDisposition(input.expirationDate, localDate());
@@ -399,6 +402,10 @@ const recordedSurplusAction = computed(() => {
     return '';
 });
 async function submit() {
+    if (expiredCountWarning.value && !confirmedExpiredDate.value) {
+        message.value = 'Confirm the expiration date is correct before recording this physical count.';
+        return;
+    }
     if (matchingRecordedLot.value && !confirmedReplacement.value) {
         message.value = 'Confirm that this is the combined physical count for the matching inventory before saving.';
         return;
@@ -938,6 +945,10 @@ async function upload(kind: string, event: Event) {
                             type="date"
                             required /></label
                     >
+                    <div v-if="expiredCountWarning" class="checkbox-confirmation" role="alert">
+                        <p>Expiration date is before today. Check that it was entered correctly. Expired units will be quarantined and unavailable for use.</p>
+                        <label><input v-model="confirmedExpiredDate" type="checkbox" required /> I confirmed that this expiration date is correct.</label>
+                    </div>
                     <div v-if="matchingRecordedLot" class="checkbox-confirmation">
                         <p role="status">Matching inventory already has {{ matchingRecordedLot.onHand + matchingRecordedLot.expiredUnits }} units. Saving replaces the recorded count for these details. If you counted additional packages, enter the combined physical total.</p>
                         <label><input v-model="confirmedReplacement" type="checkbox" required /> Confirm the combined physical count</label>
