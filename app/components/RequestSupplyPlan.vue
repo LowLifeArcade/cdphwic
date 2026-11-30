@@ -24,7 +24,6 @@ const surplusRows=computed(()=>[{key:'planned-surplus',kind:'surplus' as const,l
         <p v-if="!orderPreview && plan.supply.total > 0 && plan.supply.plannedUnits" class="draft-coverage">In distributor drafts: <strong>{{plan.supply.plannedUnits}} {{unitLabel(plan.supply.plannedUnits)}}</strong>.<template v-if="plan.stillToPlan===0"> Drafts cover the recommendation. Review and send ETA in Shipping.</template><template v-else-if="plan.stillToPlan!==undefined"> Still to plan: {{plan.stillToPlan}} {{unitLabel(plan.stillToPlan)}}.</template></p>
         <p v-if="plan.supply.unknownPlannedUnits" class="muted-copy">A distributor draft needs Units Per Case before its planned quantity can be calculated.</p>
         <RequestSupplySources :rows="surplusRows" />
-        <p v-if="!orderPreview && plan.needed&&plan.surplus!==undefined" class="muted-copy">Expected surplus includes the recommended whole-case order.</p>
         <p v-if="sourceRows.some(row=>row.kind==='transfer'&&row.pending)" class="muted-copy">Selected transfer quantities are included above. Reserve Stock in Issuance to confirm the allocations.</p>
         <p v-if="plan.supply.local>plan.supply.total" class="plan-warning" role="status">On Hand allocations exceed the approved total. Review the assigned quantities.</p>
     </section>
