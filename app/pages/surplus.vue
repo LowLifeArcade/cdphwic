@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {unitLabel} from '~/../shared/quantityLabels';
 import {formatDisplayDate,formulaFormLabel} from '~/../shared/requestPresentation';
-import { isReviewer, availableUnits, localDate, daysRemaining, surplusDisposition, lotKey, variantKey, normalizeVariantText, surplusCatalogVariants, surplusBarcodeMatches, surplusProductPackaging, surplusLotFormulaDescription } from '~/../shared/surplus';
+import { isReviewer, availableUnits, localDate, daysRemaining, surplusDisposition, validDate, lotKey, variantKey, normalizeVariantText, surplusCatalogVariants, surplusBarcodeMatches, surplusProductPackaging, surplusLotFormulaDescription } from '~/../shared/surplus';
 import {surplusShipmentDraft} from '~/../shared/requestTransfers';
 import {formatClinic,type ClinicAddress,type ClinicRecord} from '~/../shared/shipping';
 import {groupSurplusLots} from '~/../shared/surplusInventoryGroups';
@@ -391,11 +391,11 @@ const matchingRecordedLot = computed(() => {
 });
 const confirmedReplacement = ref(false);
 watch([matchingRecordedLot, () => input.quantity], () => { confirmedReplacement.value = false; }, { flush: 'sync' });
-const expiredCountWarning = computed(() => modal.value === 'new' && !!input.expirationDate && input.expirationDate < localDate());
+const expiredCountWarning = computed(() => modal.value === 'new' && validDate(input.expirationDate) && input.expirationDate < localDate());
 const confirmedExpiredDate = ref(false);
 watch([() => modal.value, () => input.expirationDate], () => { confirmedExpiredDate.value = false; }, { flush: 'sync' });
 const recordedSurplusAction = computed(() => {
-    if (modal.value !== 'new' || !input.expirationDate) return '';
+    if (modal.value !== 'new' || !validDate(input.expirationDate)) return '';
     const disposition = surplusDisposition(input.expirationDate, localDate());
     if (disposition === 'destruction') return 'Less than 45 days remain before expiration. Destroy the formula and record verified destruction.';
     if (disposition === 'donation') return '45–60 days remain before expiration. Arrange donation and record it.';
