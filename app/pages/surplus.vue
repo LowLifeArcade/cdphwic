@@ -197,8 +197,8 @@ const archivedTransfers=computed(()=>transferRows.value.filter(t=>t.status==='ca
 const completedTransfers=computed(()=>transferRows.value.filter(t=>t.status==='received'&&(data.value?.user.memberType!=='agency'||t.source_agency_id===data.value?.user.agencyId||t.destination_agency_id===data.value?.user.agencyId)));
 const operationId = ref('');
 const modal = ref('');
-const modalTitles:Record<string,string>={'edit-inventory':'Edit Inventory', 'assign-clinic':'Assign Clinic',new:'Record Physical Count',review:'Review Reported Count',forecast:'Anticipated Surplus',confirm:'Confirm Actual Usable, Uncommitted Surplus',donate:'Record Formula Donation',destroy:'Record Verified Destruction','correct-entry':'Correct Inventory Entry','correct-expiry':'Correct Verified Expiration Date',reconcile:'Update Physical Count',deduct:'Deduct Surplus','use-request':'Use in Request',cancel:'Cancel Reservation',history:'Inventory History'};
-const modalTitle=computed(()=>modal.value==='new'&&!reviewer.value?'Record Surplus':modalTitles[modal.value]??'');
+const modalTitles:Record<string,string>={'edit-inventory':'Edit Inventory', 'assign-clinic':'Assign Clinic',new:'Record Surplus',review:'Review Reported Count',forecast:'Anticipated Surplus',confirm:'Confirm Actual Usable, Uncommitted Surplus',donate:'Record Formula Donation',destroy:'Record Verified Destruction','correct-entry':'Correct Inventory Entry','correct-expiry':'Correct Verified Expiration Date',reconcile:'Update Physical Count',deduct:'Deduct Surplus','use-request':'Use in Request',cancel:'Cancel Reservation',history:'Inventory History'};
+const modalTitle=computed(()=>modalTitles[modal.value]??'');
 const selected = ref<SurplusLot>();
 const report = ref<any>();
 const forecast = ref<any>();
@@ -591,7 +591,7 @@ async function upload(kind: string, event: Event) {
         <div v-show="view==='inventory'" id="inventory-panel" role="tabpanel" aria-labelledby="inventory-tab" tabindex="0">
         <header class="inventory-section-heading">
             <h2>Available Inventory</h2>
-            <button v-if="data?.user.role === 'admin'" class="button" type="button" @click="start('new')">Record Physical Count</button>
+            <button v-if="data?.user.role === 'admin'" class="button" type="button" @click="start('new')">Record Surplus</button>
             <button v-if="data && !reviewer" class="button" type="button" @click="start('new')">Record Surplus</button>
         </header>
         <div class="surplus-filters">

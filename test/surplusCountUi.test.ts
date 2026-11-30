@@ -95,7 +95,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
  });
 
  it('lets Admin record a full physical count from Available Inventory',()=>{
-  expect(page).toContain('v-if="data?.user.role === \'admin\'" class="button" type="button" @click="start(\'new\')">Record Physical Count</button>');
+  expect(page).toContain('v-if="data?.user.role === \'admin\'" class="button" type="button" @click="start(\'new\')">Record Surplus</button>');
   expect(page).toContain('v-if="reviewer"\n                            >Agency<select');
   expect(page).toContain('const agencyId = reviewer.value ? Number(input.agencyId) : data.value?.user.agencyId;');
   expect(page).toContain('Confirm the combined physical count');
@@ -170,7 +170,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
  });
 
  it('uses title case and shows formula description, location, and expiration in action headers',()=>{
-  expect(page).toContain("new:'Record Physical Count'");
+  expect(page).toContain("new:'Record Surplus'");
   expect(page).toContain("confirm:'Confirm Actual Usable, Uncommitted Surplus'");
   expect(page).toContain("donate:'Record Formula Donation'");
   expect(page).toContain("destroy:'Record Verified Destruction'");
