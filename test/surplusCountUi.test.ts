@@ -104,7 +104,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain("if (modal.value === 'new' || modal.value === 'review')");
   expect(page).toContain("kind: ['new', 'review'].includes(modal.value)");
   expect(page).toContain(':required="modal===\'assign-clinic\' || modal===\'new\'"');
-  expect(page).toContain("modal==='confirm'?'Actual Storage Clinic':'Storage Clinic'");
+  expect(page).toContain('<span>{{modal===\'confirm\'?\'Actual Storage Clinic\':\'Storage Clinic\'}}<span v-if="modal===\'new\'||modal===\'assign-clinic\'" class="required-marker" aria-hidden="true"> *</span></span><select');
   expect(page).toContain('>Expiration Date<span v-if="modal===\'new\'" class="required-marker" aria-hidden="true">*</span><input');
   expect(page).toContain(`: 'Staff Name' }}<span v-if="modal==='new'" class="required-marker" aria-hidden="true">*</span><input`);
   expect(page).toContain('Physical Count Date');
