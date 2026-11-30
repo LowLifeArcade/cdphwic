@@ -133,9 +133,13 @@ export function useAuthorizationEditor(
     function addBenefitMonth(formulaIndex: number) {
         const authorization = draft.formulaAuthorizations![formulaIndex]!;
         const issuances = authorization.benefitIssuances;
+        if (!issuances.length) {
+            authorization.benefitIssuances = [{ month: '', quantity: 0 }];
+            recalculateAuthorizationCases(formulaIndex);
+            return;
+        }
         const month = getNextBenefitMonth(issuances);
         if (
-            !issuances.length ||
             !issuances.at(-1)?.month ||
             !issuanceMonthWindow.value.some((option) => option.value === month)
         ) {
@@ -175,6 +179,7 @@ export function useAuthorizationEditor(
             }));
     }
     function canAddIssuanceMonth(authorization: Pick<FormulaAuthorization, 'benefitIssuances'>) {
+        if (!authorization.benefitIssuances.length) return issuanceMonthWindow.value.length > 0;
         const next = getNextBenefitMonth(authorization.benefitIssuances);
         return (
             !!authorization.benefitIssuances.at(-1)?.month &&

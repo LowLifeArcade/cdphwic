@@ -35,3 +35,12 @@ it('keeps historical issuance months visible, adds only within the current windo
     editor.addBenefitMonth(0); expect(row.benefitIssuances[1]).toEqual({ month: '2026-12', quantity: 0 });
     editor.removeBenefitMonth(0, 0); expect(row.totalUnitsIssued).toBe(0); expect(row.approvedMonths).toBe(0);
 });
+it('allows adding a new issuance month after every existing row is deleted',()=>{
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-23T12:00:00Z'));
+    const {row,editor}=setup();
+    editor.removeBenefitMonth(0,0);
+    expect(row.benefitIssuances).toEqual([]);
+    expect(editor.canAddIssuanceMonth(row)).toBe(true);
+    editor.addBenefitMonth(0);
+    expect(row.benefitIssuances).toEqual([{month:'',quantity:0}]);
+});
