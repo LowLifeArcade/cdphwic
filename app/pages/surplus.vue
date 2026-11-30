@@ -777,6 +777,7 @@ async function upload(kind: string, event: Event) {
                     <strong :title="surplusLotFormulaDescription(selected, productData?.products ?? [])">{{surplusLotFormulaDescription(selected, productData?.products ?? [])}}</strong>
                     <span>{{agencyName(selected.agencyId)}} · {{selected.clinicName || 'Clinic not specified'}}</span>
                     <span>Expires {{formatInventoryDate(selected.expirationDate)}}</span>
+                    <strong>Available Units: {{availableUnits(selected)}}</strong>
                 </div>
                 <p
                     v-if="message && modal !== 'correct-entry'"
@@ -789,6 +790,7 @@ async function upload(kind: string, event: Event) {
                         <strong :title="surplusLotFormulaDescription(selected, productData?.products ?? [])">{{surplusLotFormulaDescription(selected, productData?.products ?? [])}}</strong>
                         <span>{{agencyName(selected.agencyId)}} · {{selected.clinicName || 'Clinic not specified'}}</span>
                         <span>Expires {{formatInventoryDate(selected.expirationDate)}}</span>
+                        <strong>Available Units: {{availableUnits(selected)}}</strong>
                     </div>
                     <p v-if="!history.length" class="history-empty">No inventory history for this lot yet.</p>
                     <article
@@ -822,7 +824,10 @@ async function upload(kind: string, event: Event) {
                         <strong :title="surplusLotFormulaDescription(selected, productData?.products ?? [])">{{surplusLotFormulaDescription(selected, productData?.products ?? [])}}</strong>
                         <span>{{agencyName(selected.agencyId)}} · {{selected.clinicName || 'Clinic not specified'}}</span>
                         <span>Expires {{formatInventoryDate(selected.expirationDate)}}</span>
+                        <strong>Available Units: {{availableUnits(selected)}}</strong>
                     </div>
+                    <p v-if="selected && daysRemaining(selected.expirationDate,localDate())<45" class="disposition-quantity">Units to Destroy: <strong>{{selected.expiredUnits + availableUnits(selected)}}</strong></p>
+                    <p v-else-if="selected && daysRemaining(selected.expirationDate,localDate())<=60 && daysRemaining(selected.expirationDate,localDate())>=45" class="disposition-quantity">Units to Donate: <strong>{{availableUnits(selected)}}</strong></p>
                     <p>Select an inventory action for this lot.</p>
                     <button class="button" type="button" @click="selected && showHistory(selected)">Inventory History</button>
                     <button v-if="reviewer && selected && !selected.reserved" class="button" type="button" @click="start('assign-clinic',selected)">{{selected.clinicId?'Update Clinic':'Assign Clinic'}}</button>

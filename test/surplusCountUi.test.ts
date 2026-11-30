@@ -160,7 +160,10 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain("'edit-inventory':'Edit Inventory'");
   expect(page).toContain("!['history','edit-inventory','use-request'].includes(modal)");
   expect(page).toContain('class="history-product"');
+  expect(page).toContain('<strong>Available Units: {{availableUnits(selected)}}</strong>');
   expect(page).toContain('Inventory History</button>');
+  expect(page).toContain('Units to Destroy: <strong>{{selected.expiredUnits + availableUnits(selected)}}</strong>');
+  expect(page).toContain('Units to Donate: <strong>{{availableUnits(selected)}}</strong>');
   expect(page).toContain("{{selected.clinicId?'Update Clinic':'Assign Clinic'}}");
   expect(page).toContain("modal.value==='assign-clinic'&&selected.value?.clinicId?'Update Clinic'");
   expect(page).toContain("start('assign-clinic',selected)");
