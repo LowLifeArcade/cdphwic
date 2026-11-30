@@ -96,7 +96,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
 
  it('lets Admin record a full physical count from Available Inventory',()=>{
   expect(page).toContain('v-if="data?.user.role === \'admin\'" class="button" type="button" @click="start(\'new\')">Record Surplus</button>');
-  expect(page).toContain('>Agency <span class="required-marker" aria-hidden="true">*</span><select');
+  expect(page).toContain('<span>Agency <span class="required-marker" aria-hidden="true">*</span></span><select');
   expect(page).toContain('const agencyId = reviewer.value ? Number(input.agencyId) : data.value?.user.agencyId;');
   expect(page).toContain('Confirm the combined physical count');
   expect(page).toContain('expectedVersion: lot?.version ?? selected.value?.version ?? 0');
@@ -105,8 +105,13 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain("kind: ['new', 'review'].includes(modal.value)");
   expect(page).toContain(':required="modal===\'assign-clinic\' || modal===\'new\'"');
   expect(page).toContain('<span>{{modal===\'confirm\'?\'Actual Storage Clinic\':\'Storage Clinic\'}}<span v-if="modal===\'new\'||modal===\'assign-clinic\'" class="required-marker" aria-hidden="true"> *</span></span><select');
-  expect(page).toContain('>Expiration Date<span v-if="modal===\'new\'" class="required-marker" aria-hidden="true">*</span><input');
-  expect(page).toContain(`: 'Staff Name' }}<span v-if="modal==='new'" class="required-marker" aria-hidden="true">*</span><input`);
+  expect(page).toContain('<span>Expiration Date<span v-if="modal===\'new\'" class="required-marker" aria-hidden="true"> *</span></span><input');
+  expect(page).toContain(`<span>{{ modal === 'donate' ? 'Staff Name Attesting to Donation' : 'Staff Name' }}<span v-if="modal==='new'" class="required-marker" aria-hidden="true"> *</span></span><input`);
+  expect(page).toContain('<span>Formula Description <span class="required-marker" aria-hidden="true">*</span></span>');
+  expect(page).toContain('<span>Form <span class="required-marker" aria-hidden="true">*</span></span>');
+  expect(page).toContain('<span>Flavor <span class="required-marker" aria-hidden="true">*</span></span>');
+  expect(page).toContain('<span>Package Size <span class="required-marker" aria-hidden="true">*</span></span>');
+  expect(page).toContain('class="required-marker" aria-hidden="true"> *</span></span><input');
   expect(page).toContain('Physical Count Date');
  });
 
