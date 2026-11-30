@@ -973,24 +973,9 @@ async function upload(kind: string, event: Event) {
                             rows="2"
                         ></textarea>
                     </label>
-                    <label v-if="modal === 'deduct'"
-                        >Reason<select
-                            v-model="input.reason"
-                            required
-                        >
-                            <option value="">Select reason</option>
-                            <option
-                                v-if="selected && daysRemaining(selected.expirationDate, localDate()) >= 45 && daysRemaining(selected.expirationDate, localDate()) <= 60"
-                                value="Donation"
-                            >
-                                Donation
-                            </option>
-                            <option value="Inventory correction">Inventory correction</option>
-                        </select></label
-                    >
                     <p v-if="modal === 'deduct'">For inventory corrections only. To fulfill a request, use Use in Request.</p>
                     <label v-if="modal === 'forecast' || (reviewer && ['deduct', 'destroy'].includes(modal))"
-                        >{{modal==='deduct'?'Inventory correction reference':'Request / reference'}}<input
+                        >{{modal==='deduct'?'Reason':'Request / reference'}}<input
                             v-model="input.requestRef"
                             :required="modal !== 'forecast'" /></label
                     >

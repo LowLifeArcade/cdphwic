@@ -165,7 +165,8 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('Units to Destroy: <strong>{{selected.expiredUnits + availableUnits(selected)}}</strong>');
   expect(page).toContain('Units to Donate: <strong>{{availableUnits(selected)}}</strong>');
   expect(page).toContain('For inventory corrections only. To fulfill a request, use Use in Request.');
-  expect(page).toContain('Inventory correction reference');
+  expect(page).toContain("modal==='deduct'?'Reason':'Request / reference'");
+  expect(page).not.toContain('<option value="Inventory correction">Inventory correction</option>');
   expect(page).not.toContain('<option value="Request fulfillment">Request fulfillment</option>');
   expect(page).toContain("{{selected.clinicId?'Update Clinic':'Assign Clinic'}}");
   expect(page).toContain("modal.value==='assign-clinic'&&selected.value?.clinicId?'Update Clinic'");
