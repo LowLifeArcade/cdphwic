@@ -96,7 +96,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
 
  it('lets Admin record a full physical count from Available Inventory',()=>{
   expect(page).toContain('v-if="data?.user.role === \'admin\'" class="button" type="button" @click="start(\'new\')">Record Surplus</button>');
-  expect(page).toContain('v-if="reviewer"\n                            >Agency<select');
+  expect(page).toContain('>Agency <span class="required-marker" aria-hidden="true">*</span><select');
   expect(page).toContain('const agencyId = reviewer.value ? Number(input.agencyId) : data.value?.user.agencyId;');
   expect(page).toContain('Confirm the combined physical count');
   expect(page).toContain('expectedVersion: lot?.version ?? selected.value?.version ?? 0');
@@ -105,8 +105,8 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain("kind: ['new', 'review'].includes(modal.value)");
   expect(page).toContain(':required="modal===\'assign-clinic\' || modal===\'new\'"');
   expect(page).toContain("modal==='confirm'?'Actual Storage Clinic':'Storage Clinic'");
-  expect(page).toContain('>Expiration Date<input');
-  expect(page).toContain(": 'Staff Name' }}<input");
+  expect(page).toContain('>Expiration Date<span v-if="modal===\'new\'" class="required-marker" aria-hidden="true">*</span><input');
+  expect(page).toContain(`: 'Staff Name' }}<span v-if="modal==='new'" class="required-marker" aria-hidden="true">*</span><input`);
   expect(page).toContain('Physical Count Date');
  });
 
@@ -156,6 +156,8 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain("!['history','edit-inventory','use-request'].includes(modal)");
   expect(page).toContain('class="history-product"');
   expect(page).toContain('Inventory History</button>');
+  expect(page).toContain("{{selected.clinicId?'Update Clinic':'Assign Clinic'}}");
+  expect(page).toContain("modal.value==='assign-clinic'&&selected.value?.clinicId?'Update Clinic'");
   expect(page).toContain("start('assign-clinic',selected)");
   expect(page).toContain("start('deduct',selected)");
   expect(page).toContain("start('correct-expiry',selected)");

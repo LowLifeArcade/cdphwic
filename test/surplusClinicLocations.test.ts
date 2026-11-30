@@ -35,6 +35,15 @@ it('assigns unspecified unreserved stock without changing its balance, identity 
  expect(located).toMatchObject({id:unknown.id,clinicId:first.id,onHand:8,reserved:0,version:2});
  expect((await db.prepare('SELECT COUNT(*) AS n FROM surplus_movements WHERE lot_id=?').bind(unknown.id).first<number>('n'))).toBe(2);
 });
+it('lets Admin update the clinic for an unreserved lot and records the change',async()=>{
+ const {assignSurplusClinic}=await import('../server/utils/surplusClinicLocations');
+ const {db,first,second}=await fixture();const lot=await ensureSurplusLot(db,10,{...variant,clinicId:first.id});
+ await executeSurplusCommand(db,admin,{kind:'reconcile',operationId:'count-clinic',lotId:lot.id,quantity:8,expectedVersion:0,reason:'Physical count'});
+ const updated=await assignSurplusClinic(db,admin,lot.id,second.id,1);
+ expect(updated).toMatchObject({id:lot.id,clinicId:second.id,clinicName:'South Clinic',onHand:8,reserved:0,version:2});
+ const movement=await db.prepare("SELECT kind,reason FROM surplus_movements WHERE lot_id=? ORDER BY rowid DESC LIMIT 1").bind(lot.id).first<any>();
+ expect(movement).toMatchObject({kind:'assign-clinic',reason:'Updated clinic from North Clinic to South Clinic'});
+});
 it('does not assign reserved stock or silently merge matching clinic balances',async()=>{
  const {assignSurplusClinic}=await import('../server/utils/surplusClinicLocations');
  const {db,first,second}=await fixture();const unknown=await ensureSurplusLot(db,10,variant);await ensureSurplusLot(db,10,{...variant,clinicId:first.id});
