@@ -644,7 +644,7 @@ async function upload(kind: string, event: Event) {
                 <tbody>
                     <tr v-for="row in inventoryRows" :key="row.key" :class="row.kind==='group'?'inventory-group-row':row.group.lots.length>1?'inventory-lot-detail':''">
                         <template v-if="row.kind==='group'">
-                            <td class="inventory-product"><strong>{{row.group.formulaName}} {{row.group.form==='concentrate'?'Concentrate':formulaFormLabel(row.group.form)}}</strong><span v-if="row.group.flavor || row.group.packaging">{{[row.group.flavor,row.group.packaging].filter(Boolean).join(' · ')}}</span><span v-if="reviewer">{{agencyName(row.group.agencyId)}}</span><span>{{row.group.clinicName||'Clinic not specified'}}</span><small v-if="row.group.expiredUnits" class="inventory-quarantine">Quarantined: {{ row.group.expiredUnits }}</small></td>
+                            <td class="inventory-product"><strong>{{surplusLotFormulaDescription(row.group, productData?.products ?? [])}}</strong><span v-if="row.group.flavor || row.group.packaging">{{[row.group.flavor,row.group.packaging].filter(Boolean).join(' · ')}}</span><span class="inventory-location"><template v-if="reviewer">{{agencyName(row.group.agencyId)}} · </template>{{row.group.clinicName||'Clinic not specified'}}</span><small v-if="row.group.expiredUnits" class="inventory-quarantine">Quarantined: {{ row.group.expiredUnits }}</small></td>
                             <td>
                                 <strong class="inventory-expiration">{{ formatInventoryDate(row.group.earliestExpiration) }}</strong>
                                 <small class="inventory-expiration-summary">Earliest of {{ row.group.lots.length }}</small>
@@ -654,7 +654,7 @@ async function upload(kind: string, event: Event) {
                             <td class="row-actions"><button class="button" type="button" :aria-expanded="!!expandedInventoryGroups[row.group.key]" @click="toggleInventoryGroup(row.group.key)">{{expandedInventoryGroups[row.group.key]?'Hide':'View'}} {{row.group.lots.length}} Expiration Lots</button></td>
                         </template>
                         <template v-else>
-                            <td class="inventory-product"><template v-if="row.group.lots.length===1"><strong>{{row.group.formulaName}} {{row.group.form==='concentrate'?'Concentrate':formulaFormLabel(row.group.form)}}</strong><span v-if="row.group.flavor || row.group.packaging">{{[row.group.flavor,row.group.packaging].filter(Boolean).join(' · ')}}</span><span v-if="reviewer">{{agencyName(row.group.agencyId)}}</span><span>{{row.group.clinicName||'Clinic not specified'}}</span></template><span v-else class="inventory-lot-label">Expiration lot</span><small v-if="row.lot.expiredUnits" class="inventory-quarantine">Quarantined: {{ row.lot.expiredUnits }}</small></td>
+                            <td class="inventory-product"><template v-if="row.group.lots.length===1"><strong>{{surplusLotFormulaDescription(row.lot, productData?.products ?? [])}}</strong><span v-if="row.lot.flavor || row.lot.packaging">{{[row.lot.flavor,row.lot.packaging].filter(Boolean).join(' · ')}}</span><span class="inventory-location"><template v-if="reviewer">{{agencyName(row.lot.agencyId)}} · </template>{{row.lot.clinicName||'Clinic not specified'}}</span></template><span v-else class="inventory-lot-label">Expiration lot</span><small v-if="row.lot.expiredUnits" class="inventory-quarantine">Quarantined: {{ row.lot.expiredUnits }}</small></td>
                             <td><strong class="inventory-expiration">{{formatInventoryDate(row.lot.expirationDate)}}</strong></td><td>{{formatInventoryDate(row.lot.recordedAt)}}</td><td><strong class="inventory-quantity">{{row.lot.onHand}}</strong></td><td><strong class="inventory-quantity">{{row.lot.reserved}}</strong></td><td class="inventory-available"><strong>{{availableUnits(row.lot)}}</strong></td><td><strong class="inventory-quantity">{{row.lot.onHand+row.lot.expiredUnits}}</strong></td>
                             <td class="row-actions">
                                 <button v-if="reviewer && availableUnits(row.lot)>0 && !row.lot.expiredUnits && daysRemaining(row.lot.expirationDate,localDate())>60" class="button button-secondary" @click="useInRequest(row.lot)">Use in Request</button>
@@ -1182,8 +1182,8 @@ async function upload(kind: string, event: Event) {
 .inventory-table :is(th,td):nth-child(8) {text-align:right;}
 .inventory-table .inventory-product {overflow-wrap:anywhere;}
 .inventory-product strong {display:block;font-size:14px;line-height:1.4;}
-.inventory-product span {display:inline;color:var(--muted);font-size:12px;line-height:1.3;}
-.inventory-product span + span::before {content:" · ";}
+.inventory-product span {display:block;color:var(--muted);font-size:12px;line-height:1.3;}
+.inventory-product span + span::before {content:none;}
 .inventory-quarantine {display:block;color:var(--muted);font-size:12px;}
 .inventory-available {font-weight:700;}
 .inventory-table .inventory-expiration {font-size:14px;font-weight:700;white-space:nowrap;}

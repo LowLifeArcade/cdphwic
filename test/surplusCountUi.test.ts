@@ -36,6 +36,14 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('showHistory(selected)');
  });
 
+ it('shows the full formula description followed by flavor, packaging and a separate location row',()=>{
+  expect(page).toContain('{{surplusLotFormulaDescription(row.group, productData?.products ?? [])}}');
+  expect(page).toContain('{{surplusLotFormulaDescription(row.lot, productData?.products ?? [])}}');
+  expect(page).toContain('class="inventory-location"');
+  expect(page).toContain('{{agencyName(row.group.agencyId)}} · </template>{{row.group.clinicName||\'Clinic not specified\'}}');
+  expect(page).toContain('{{agencyName(row.lot.agencyId)}} · </template>{{row.lot.clinicName||\'Clinic not specified\'}}');
+ });
+
  it('shows a recorded date for each lot and warns agencies before saving short-dated surplus',()=>{
   expect(page).toContain('<th>Date Recorded</th>');
   expect(page).toContain('row.lot.recordedAt');
@@ -178,7 +186,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
  });
 
  it('shows the agency name in inventory product details only for reviewer views',()=>{
-  expect(page).toContain('<span v-if="reviewer">{{agencyName(row.group.agencyId)}}</span>');
+  expect(page).toContain('<span class="inventory-location"><template v-if="reviewer">{{agencyName(row.group.agencyId)}} · </template>');
   expect(page).toContain('row.group.clinicName');
  });
 
