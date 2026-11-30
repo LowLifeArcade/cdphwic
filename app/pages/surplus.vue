@@ -383,10 +383,11 @@ async function run(work: () => Promise<unknown>) {
     }
 }
 const matchingRecordedLot = computed(() => {
-    if (modal.value !== 'new' || reviewer.value || !input.formulaName || !input.form || !input.expirationDate ||
+    if (modal.value !== 'new' || !input.formulaName || !input.form || !input.expirationDate ||
         selectedSurplusFlavor.value === '__unselected__' || (surplusAvailablePackagings.value.length && !input.packaging)) return;
     const key = lotKey(input);
-    return data.value?.lots.find(lot => lot.agencyId === data.value?.user.agencyId && lotKey(lot) === key);
+    const agencyId = reviewer.value ? Number(input.agencyId) : data.value?.user.agencyId;
+    return data.value?.lots.find(lot => lot.agencyId === agencyId && lotKey(lot) === key);
 });
 const confirmedReplacement = ref(false);
 watch([matchingRecordedLot, () => input.quantity], () => { confirmedReplacement.value = false; }, { flush: 'sync' });
@@ -458,7 +459,7 @@ async function submit() {
                 date: input.date,
                 expirationDate: input.expirationDate,
                 destinationAgencyId: Number(input.destinationAgencyId),
-                expectedVersion: selected.value?.version ?? 0,
+                expectedVersion: lot?.version ?? selected.value?.version ?? 0,
                 reportId: report.value?.id,
                 ...(modal.value === 'review' ? {clinicId: input.clinicId} : {}),
                 transferId: transfer.value?.id,
@@ -583,6 +584,7 @@ async function upload(kind: string, event: Event) {
         <div v-show="view==='inventory'" id="inventory-panel" role="tabpanel" aria-labelledby="inventory-tab" tabindex="0">
         <header class="inventory-section-heading">
             <h2>Available Inventory</h2>
+            <button v-if="data?.user.role === 'admin'" class="button" type="button" @click="start('new')">Record Physical Count</button>
             <button v-if="data && !reviewer" class="button" type="button" @click="start('new')">Record Surplus</button>
         </header>
         <div class="surplus-filters">
@@ -976,7 +978,7 @@ async function upload(kind: string, event: Event) {
                             v-model="input.requestRef"
                             :required="modal !== 'forecast'" /></label
                     >
-                    <template v-if="['confirm', 'destroy', 'donate'].includes(modal)||(modal==='new'&&!reviewer)"
+                    <template v-if="['confirm', 'destroy', 'donate'].includes(modal)||modal==='new'"
                         ><label
                             >{{ modal === 'donate' ? 'Staff name attesting to donation' : 'Staff name' }}<input
                                 v-model="input.confirmerName"

@@ -84,6 +84,17 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).not.toContain("start('reconcile',row.lot)");
  });
 
+ it('lets Admin record a full physical count from Available Inventory',()=>{
+  expect(page).toContain('v-if="data?.user.role === \'admin\'" class="button" type="button" @click="start(\'new\')">Record Physical Count</button>');
+  expect(page).toContain('v-if="reviewer"\n                            >Agency<select');
+  expect(page).toContain('const agencyId = reviewer.value ? Number(input.agencyId) : data.value?.user.agencyId;');
+  expect(page).toContain('Confirm the combined physical count');
+  expect(page).toContain('expectedVersion: lot?.version ?? selected.value?.version ?? 0');
+  expect(page).toContain("v-if=\"['confirm', 'destroy', 'donate'].includes(modal)||modal==='new'\"");
+  expect(page).toContain("if (modal.value === 'new' || modal.value === 'review')");
+  expect(page).toContain("kind: ['new', 'review'].includes(modal.value)");
+ });
+
  it('renders Inventory and Transfers as color-coded accessible tabs',()=>{
   expect(page).toContain('role="tablist"');
   expect(page).toContain('role="tab"');
