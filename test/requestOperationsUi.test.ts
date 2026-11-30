@@ -5,6 +5,7 @@ const list = readFileSync(new URL('../app/components/RequestList.vue', import.me
 const medical = readFileSync(new URL('../app/features/requests/components/RequestMedicalDetails.vue', import.meta.url), 'utf8');
 const authorization = readFileSync(new URL('../app/features/requests/components/RequestAuthorizationFields.vue', import.meta.url), 'utf8');
 const distributorOrder = readFileSync(new URL('../app/features/requests/components/RequestDistributorOrder.vue', import.meta.url), 'utf8');
+const supplyPlan = readFileSync(new URL('../app/components/RequestSupplyPlan.vue', import.meta.url), 'utf8');
 const drawer = readFileSync(new URL('../app/components/RequestDetailDrawer.vue', import.meta.url), 'utf8');
 
 describe('request operations UI', () => {
@@ -150,10 +151,17 @@ describe('request operations UI', () => {
     it('lets staff clear a planned distributor order from its Distributor Order panel', () => {
         expect(distributorOrder).toContain('plannedOrders');
         expect(distributorOrder).toContain('Clear order');
+        expect(distributorOrder.indexOf('<slot :preview="preview"')).toBeGreaterThan(distributorOrder.indexOf('</section>'));
         expect(distributorOrder.indexOf('class="order-fields"')).toBeLessThan(distributorOrder.indexOf('class="planned-orders"'));
         expect(distributorOrder).toMatch(/\.order-actions \{[^}]*gap:12px;[^}]*margin:4px 0 10px;/);
         expect(drawer).toContain('@clear-order="clearDistributorOrder"');
         expect(drawer).toContain('Are you sure you want to clear this planned distributor order?');
+    });
+
+    it('shows the recommended order before distributor fields and keeps the Supply Plan below', () => {
+        expect(distributorOrder.indexOf('aria-label="Recommended order"')).toBeLessThan(distributorOrder.indexOf('class="order-fields"'));
+        expect(distributorOrder.indexOf('<slot :preview="preview"')).toBeGreaterThan(distributorOrder.indexOf('</section>'));
+        expect(supplyPlan).not.toContain('class="order-recommendation"');
     });
 
     it('keeps approval pending for agencies until issuance is saved and hides the unfinished authorization',()=>{

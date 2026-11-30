@@ -3,7 +3,8 @@ import type { RequestRecord } from '#shared/domain';
 import type { DistributorProfile } from '#shared/distributors';
 import type { FormulaAuthorization } from '#shared/formulaAuthorizations';
 import type { FulfillmentType } from '#shared/fulfillmentAllocations';
-import { remainingSupplyOrder } from '#shared/issuanceSupply';
+import { unitLabel } from '#shared/quantityLabels';
+import { remainingSupplyOrder, supplyPlanWithDistributorPreview } from '#shared/issuanceSupply';
 import { validUnitSize } from '#shared/shipmentQuantities';
 
 const props = defineProps<{
@@ -29,6 +30,7 @@ const preview = computed(() => Number.isSafeInteger(cases.value) && Number(cases
     distributor: distributor.value?.name,
 } : undefined);
 const plan = computed(() => remainingSupplyOrder(props.request, props.authorization, props.unitsPerCase, props.publishedShipments));
+const previewPlan = computed(() => supplyPlanWithDistributorPreview(plan.value, preview.value));
 const recommendedCases = computed(() => plan.value.stillToPlan !== undefined && validUnitSize(props.unitsPerCase)
     ? Math.ceil(plan.value.stillToPlan / props.unitsPerCase!) : undefined);
 const canSave = computed(() => props.issuanceSaved && !props.busy && plan.value.supply.total > 0 &&
@@ -47,6 +49,17 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
 <template>
     <section class="distributor-order" aria-label="Distributor Order">
         <h4>Distributor Order</h4>
+        <div v-if="plan.supply.total > 0" class="order-recommendation" aria-label="Recommended order" aria-live="polite">
+            <h5>Recommended Order</h5>
+            <p v-if="preview && previewPlan.stillToPlan !== undefined">{{ previewPlan.stillToPlan }} {{ unitLabel(previewPlan.stillToPlan) }} still to plan after this order.</p>
+            <p v-else-if="preview">Confirm Units Per Case to calculate the remaining quantity.</p>
+            <template v-else-if="plan.orderUnits!==undefined">
+                <p v-if="plan.needed">{{plan.needed}} {{unitLabel(plan.needed)}} to cover from distributor orders.</p>
+                <strong v-if="plan.cases">{{plan.cases}} {{plan.cases===1?'Case':'Cases'}} × {{plan.unitsPerCase}} {{unitLabel(plan.unitsPerCase)}} = {{plan.orderUnits}} {{unitLabel(plan.orderUnits)}}</strong>
+                <strong v-else>No additional order needed.</strong>
+            </template>
+            <p v-else>Confirm Units Per Case for this formula and its shipments to calculate the recommended order.</p>
+        </div>
         <p v-if="plan.supply.total <= 0" class="muted-copy">–</p>
         <template v-else>
             <p class="muted-copy" v-if="!issuanceSaved">Save Issuance before saving a distributor order plan.</p>
@@ -92,6 +105,10 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
 <style scoped>
 .distributor-order {margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:8px;}
 .distributor-order h4 {margin:0 0 8px;font-size:1rem;}
+.order-recommendation {margin:12px 0;padding:12px;border-radius:6px;background:light-dark(#eef3ff,#172c46);}
+.order-recommendation h5 {margin:0 0 6px;font-size:.95rem;}
+.order-recommendation p {margin:0 0 8px;font-size:.875rem;}
+.order-recommendation strong {display:block;color:light-dark(#002595,#75baff);}
 .order-fields {display:flex;flex-wrap:wrap;gap:10px;align-items:end;}
 .order-fields .field-label {flex:1 1 140px;margin:0;}
 .order-fields .order-cases {flex:0 0 88px;}
