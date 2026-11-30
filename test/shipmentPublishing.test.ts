@@ -44,6 +44,19 @@ it('saves an incomplete new draft without creating a published shipment or chang
  expect(saved.shipments).toBeUndefined();expect(saved.status).toBe('in_progress');expect(saved.eta).toBeUndefined();
  await expect(updateSubmittedRequest(db,saved,{shipmentDrafts:saved.shipmentDrafts},false,0)).rejects.toMatchObject({statusCode:400});
 });
+it('saves a formula-specific distributor order plan without publishing an ETA or changing an existing shipment', async () => {
+ const {db}=surplusDb();
+ const first={productName:'Nutramigen',productForm:'powder' as const};
+ const second={productName:'Fortini',productForm:'ready-to-feed' as const};
+ const published={shipmentFormula:first,eta:'2026-11-01',etaSentAt:'2026-10-30',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['A']};
+ const request=await ensureSubmittedRequest(db,{id:9976,submissionId:'distributor-order-plan',agencyId:10,agencyMemberId:100,participantName:'Example',...first,requestedFormulas:[{...first,ouncesPrescribed:24},{...second,ouncesPrescribed:24}],status:'in_progress',shipments:[published]});
+ const planned={shipmentSource:'distributor' as const,shipmentFormula:second,distributorId:'test-distributor',supplier:'Test Distributor',eta:'',casesShipped:2,unitsPerCase:6,carrier:'fedex' as const,trackingNumbers:[]};
+ const updated=await updateSubmittedRequest(db,request,{shipmentDrafts:[published,planned]});
+ expect(updated.shipments).toEqual(request.shipments);
+ expect(updated.status).toBe(request.status);
+ expect(updated.shipmentDrafts?.[1]).toMatchObject(planned);
+ expect(updated.shipmentDrafts?.[1]?.etaSentAt).toBeUndefined();
+});
 it('does not let a draft change receipt history or remove published shipments',async()=>{
  const {db}=surplusDb();
  const row={eta:'2026-11-01',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['A'],etaSentAt:'2026-10-30',receiptConfirmed:true,receivedCases:1};

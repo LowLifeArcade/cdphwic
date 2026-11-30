@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import type { RequestRecord } from '#shared/domain';
+import type { DistributorProfile } from '#shared/distributors';
+import type { FormulaAuthorization } from '#shared/formulaAuthorizations';
+import type { FulfillmentType } from '#shared/fulfillmentAllocations';
+import { remainingSupplyOrder } from '#shared/issuanceSupply';
+import { validUnitSize } from '#shared/shipmentQuantities';
+
+const props = defineProps<{
+    request: Partial<RequestRecord>;
+    authorization: FormulaAuthorization;
+    publishedShipments?: RequestRecord['shipments'];
+    unitsPerCase?: number;
+    distributors: DistributorProfile[];
+    distributorStatus: 'idle' | 'pending' | 'success' | 'error';
+    issuanceSaved: boolean;
+    busy: boolean;
+    splitOrders: boolean;
+    plannedOrders: Array<{index:number;distributor:string;cases:number}>;
+    feedback?: { message: string; failed: boolean };
+}>();
+const emit = defineEmits<{ retryDistributors: []; clearOrder: [index:number]; save: [selection: { distributorId: string; cases: number; unitsPerCase: number; fulfillmentType?: FulfillmentType }] }>();
+const distributorId = ref('');
+const cases = ref<number | ''>('');
+const fulfillmentType = ref<FulfillmentType | ''>('');
+const distributor = computed(() => props.distributors.find(item => item.id === distributorId.value));
+const preview = computed(() => Number.isSafeInteger(cases.value) && Number(cases.value) > 0 ? {
+    cases: Number(cases.value),
+    distributor: distributor.value?.name,
+} : undefined);
+const plan = computed(() => remainingSupplyOrder(props.request, props.authorization, props.unitsPerCase, props.publishedShipments));
+const recommendedCases = computed(() => plan.value.stillToPlan !== undefined && validUnitSize(props.unitsPerCase)
+    ? Math.ceil(plan.value.stillToPlan / props.unitsPerCase!) : undefined);
+const canSave = computed(() => props.issuanceSaved && !props.busy && plan.value.supply.total > 0 &&
+    !!distributor.value && Number.isSafeInteger(cases.value) && Number(cases.value) > 0 &&
+    validUnitSize(props.unitsPerCase) && (!props.splitOrders || !!fulfillmentType.value));
+function saveOrder() {
+    if (!canSave.value) return;
+    emit('save', {
+        distributorId: distributorId.value, cases: Number(cases.value), unitsPerCase: props.unitsPerCase!,
+        fulfillmentType: props.splitOrders ? fulfillmentType.value || undefined : undefined,
+    });
+}
+watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) cases.value = ''; });
+</script>
+
+<template>
+    <section class="distributor-order" aria-label="Distributor Order">
+        <h4>Distributor Order</h4>
+        <div v-if="plannedOrders.length" class="planned-orders" aria-label="Planned distributor orders">
+            <div v-for="order in plannedOrders" :key="order.index" class="planned-order">
+                <span>{{order.distributor}} · {{order.cases}} {{order.cases===1?'case':'cases'}}</span>
+                <button class="text-button" type="button" :disabled="busy" @click="emit('clearOrder',order.index)">Clear order</button>
+            </div>
+        </div>
+        <p v-if="plan.supply.total <= 0" class="muted-copy">–</p>
+        <template v-else>
+            <p class="muted-copy" v-if="!issuanceSaved">Save Issuance before saving a distributor order plan.</p>
+            <p class="muted-copy" v-else-if="!validUnitSize(unitsPerCase)">Set Units per Case in Issuance to plan this order.</p>
+            <p v-if="distributorStatus === 'error'" class="form-error" role="alert">Distributors could not be loaded.
+                <button class="text-button" type="button" @click="emit('retryDistributors')">Retry</button>
+            </p>
+            <p v-else-if="distributorStatus === 'success' && !distributors.length" class="muted-copy">No distributors are configured.</p>
+            <div class="order-fields">
+                <label class="field-label">Distributor
+                    <select v-model="distributorId" class="form-input" :disabled="busy || !distributors.length">
+                        <option value="" disabled>{{ distributorStatus === 'pending' || distributorStatus === 'idle' ? 'Loading Distributors…' : 'Select Distributor' }}</option>
+                        <option v-for="distributor in distributors" :key="distributor.id" :value="distributor.id">{{ distributor.name }}</option>
+                    </select>
+                </label>
+                <label v-if="splitOrders" class="field-label">Fulfillment Type
+                    <select v-model="fulfillmentType" class="form-input" :disabled="busy">
+                        <option value="">Select Type</option>
+                        <option value="standard">Standard Order</option>
+                        <option value="special">Special Order</option>
+                    </select>
+                </label>
+                <label class="field-label order-cases">Cases to Plan
+                    <input v-model.number="cases" class="form-input" type="number" min="1" step="1" :disabled="busy" />
+                </label>
+            </div>
+            <div class="order-actions">
+                <button v-if="recommendedCases" class="text-button" type="button" :disabled="busy" @click="cases = recommendedCases">Use Recommended Cases</button>
+                <button class="button button-secondary" type="button" :disabled="!canSave" @click="saveOrder">Save Planned Order</button>
+            </div>
+            <p v-if="feedback" :class="feedback.failed ? 'form-error' : 'muted-copy'" :role="feedback.failed ? 'alert' : 'status'">{{ feedback.message }}</p>
+        </template>
+    </section>
+    <slot :preview="preview" />
+</template>
+
+<style scoped>
+.distributor-order {margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:8px;}
+.distributor-order h4 {margin:0 0 8px;font-size:1rem;}
+.order-fields {display:flex;flex-wrap:wrap;gap:10px;align-items:end;}
+.order-fields .field-label {flex:1 1 140px;margin:0;}
+.order-fields .order-cases {flex:0 0 88px;}
+.order-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:10px;}
+.planned-orders {display:grid;margin:0 0 10px;}
+.planned-order {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:.9rem;}
+</style>

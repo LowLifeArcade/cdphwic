@@ -1,5 +1,6 @@
 import {it,expect} from 'vitest';
 import {shipmentFormulaOptions,resolveShipmentFormula,shipmentFormulaKey,requireShipmentFormula} from '../shared/shipmentFormulas';
+import {formulaOrders,validateFormulaOrders} from '../shared/formulaOrders';
 import type {RequestRecord} from '../shared/domain';
 const request={productName:'First',productForm:'powder',requestedFormulas:[{productName:'First',productForm:'powder'},{productName:'Second',productForm:'ready-to-feed',flavor:'Vanilla'}]} as RequestRecord;
 it('requires a formula choice for two formulas and preserves its form and flavor',()=>{
@@ -12,6 +13,17 @@ it('automatically chooses a single formula and infers a transfer from its stock 
  expect(resolveShipmentFormula({productName:'First',productForm:'powder'},{})).toMatchObject({productName:'First'});
  expect(resolveShipmentFormula(request,{transferFormulaName:'Second',transferForm:'ready-to-feed',transferFlavor:'Vanilla'})).toMatchObject({productName:'Second',flavor:'Vanilla'});
  expect(shipmentFormulaKey(shipmentFormulaOptions(request)[0])).not.toBe(shipmentFormulaKey(shipmentFormulaOptions(request)[1]));
+});
+it('keeps same-name formula authorizations paired by request row when requested flavors are blank',()=>{
+ const sameName={
+  requestedFormulas:[{productName:'Formula',productForm:'powder' as const,ouncesPrescribed:8},{productName:'Formula',productForm:'powder' as const,ouncesPrescribed:8}],
+  formulaAuthorizations:[
+   {productName:'Formula',productForm:'powder' as const,flavor:'Vanilla',formulaName:'Formula',benefitIssuances:[]},
+   {productName:'Formula',productForm:'powder' as const,flavor:'Chocolate',formulaName:'Formula',benefitIssuances:[]},
+  ],
+ } as RequestRecord;
+ expect(shipmentFormulaOptions(sameName).map(row=>row.flavor)).toEqual(['Vanilla','Chocolate']);
+ expect(validateFormulaOrders(sameName,formulaOrders(sameName))).toBe('');
 });
 it('persists the chosen formula when sending ETA and prevents retargeting sent shipments',async()=>{
  const {surplusDb}=await import('./helpers/surplusDb');

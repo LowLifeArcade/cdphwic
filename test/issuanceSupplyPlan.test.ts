@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {issuanceSupplyPlan} from '../shared/issuanceSupply';
+import {issuanceSupplyPlan,remainingSupplyOrder,supplyPlanWithDistributorPreview} from '../shared/issuanceSupply';
 import type {FormulaAuthorization} from '../shared/formulaAuthorizations';
 const formula={productName:'Fortini',productForm:'ready-to-feed' as const};
 const row:FormulaAuthorization={...formula,totalUnitsIssued:18,benefitIssuances:[]};
@@ -50,4 +50,14 @@ it('keeps published quantities separate from an unsent edit to that shipment',as
  const result=remainingSupplyOrder({...formula,shipments:[{...published,casesShipped:5}]},row,4,[published]);
  expect(result).toMatchObject({needed:10,cases:3,orderUnits:12,stillToPlan:0,supply:{plannedUnits:12}});
  expect(result.supply.rows.filter(source=>source.kind==='distributor')).toMatchObject([{units:8,stage:'eta-sent'},{units:20,stage:'planned',draftUpdate:true}]);
+});
+
+it('shows unsaved distributor cases immediately and preserves the totals once saved', () => {
+ const plan=remainingSupplyOrder(formula,row,4,[]);
+ expect(supplyPlanWithDistributorPreview(plan,{cases:3})).toMatchObject({previewRow:{label:'Planned Distributor Order',cases:3,units:12},stillToPlan:6,surplus:2});
+ const preview=supplyPlanWithDistributorPreview(plan,{cases:6,distributor:'Example'});
+ expect(preview).toMatchObject({previewRow:{label:'Planned from Example',cases:6,units:24},stillToPlan:0,surplus:6});
+ const shipment={shipmentSource:'distributor' as const,shipmentFormula:formula,supplier:'Example',casesShipped:6,unitsPerCase:4,eta:'',carrier:'ups' as const,trackingNumbers:[]};
+ const saved=remainingSupplyOrder({...formula,shipments:[shipment]},row,4,[]);
+ expect(supplyPlanWithDistributorPreview(saved)).toMatchObject({previewRow:undefined,stillToPlan:0,surplus:6});
 });

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RequestDistributorOrder from '~/features/requests/components/RequestDistributorOrder.vue';
 import RequestAuthorizationFields from '~/features/requests/components/RequestAuthorizationFields.vue';
 import RequestMedicalDetails from '~/features/requests/components/RequestMedicalDetails.vue';
 import { useAuthorizationEditor } from '~/features/requests/composables/useAuthorizationEditor';
@@ -165,7 +166,7 @@ async function saveMoreInfoNote(action:'edit'|'delete',noteId:string){await save
 watch(()=>props.request?.id,()=>{moreInfoNotes.value='';moreInfoNotice.value='';editingMoreInfoId.value='';deletingMoreInfoId.value='';moreInfoReplies.value={};});
 async function sendMoreInfo(){if(!props.request||!moreInfoNotes.value.trim())return;await save({reviewDecision:{action:'request-info',notes:moreInfoNotes.value.trim()}} as Partial<RequestRecord>);if(!error.value){moreInfoNotes.value='';showMoreInfoComposer.value=false;editingReviewDecision.value=false;moreInfoNotice.value='Sent to Local Agency.';}}
 const canEditOriginal= computed(()=>!!props.request&&canEditSubmission(props.request));
-const {data:distributorData}=useFetch<{distributors:import('~/../shared/distributors').DistributorProfile[]}>('/api/distributors',{headers:computed(()=>({'x-demo-user':identity.value})),watch:[identity]});
+const {data:distributorData,status:distributorStatus,refresh:refreshDistributors}=useFetch<{distributors:import('~/../shared/distributors').DistributorProfile[]}>('/api/distributors',{headers:computed(()=>({'x-demo-user':identity.value})),watch:[identity]});
 function selectDistributor(shipment:import('~/../shared/requestShipments').RequestShipment,id:string){shipment.distributorId=id||undefined;const found=distributorData.value?.distributors.find(d=>d.id===id);shipment.supplier=found?.name??'';}
 const {data:transferAgencies}=useFetch('/api/agencies');
 const {data:transferStock,refresh:refreshTransferStock,error:transferStockError}=useFetch<{lots:SurplusLot[]}>('/api/surplus',{headers:computed(()=>({'x-demo-user':identity.value})),server:false,watch:[identity]});
@@ -336,7 +337,59 @@ watch([()=>props.request?.id,()=>transferRoute.query.surplusLot,()=>transferStoc
 watch([()=>props.request?.id,()=>transferRoute.hash],async()=>{if(props.request&&transferRoute.hash===`#shipments-${props.request.id}`){await nextTick();document.getElementById(`shipments-${props.request.id}`)?.scrollIntoView({block:'start'});}},{immediate:true,flush:'post'});
 onMounted(async()=>{if(props.request&&transferRoute.hash===`#shipments-${props.request.id}`){await nextTick();shippingSection.value?.scrollIntoView({block:'start',behavior:'instant'});}});
 
-async function save(updates: Partial<RequestRecord> & {reserveTransferIndex?:number;deleteShipmentIndex?:number;sendEtaShipmentIndex?:number;confirmShipmentReceipts?:ShipmentReceiptSelection[];recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number}} = draft) {
+const distributorOrderFeedback = reactive<Record<string, { message: string; failed: boolean }>>({});
+const deletingDistributorOrder = ref(false);
+function distributorOrdersFor(authorization:FormulaAuthorization){
+    const request=props.request;if(!request)return [];
+    const index=draft.formulaAuthorizations?.indexOf(authorization)??-1;
+    const formula=shipmentFormulaChoices.value[index]??authorization;
+    const rows=draft.shipments??staffShipmentRows(request);
+    const published=requestShipments(request);
+    const shipmentRequest={...request,formulaAuthorizations:draft.formulaAuthorizations};
+    return rows.flatMap((row,index)=>{
+        if(row.shipmentSource==='agency'||row.transferId||!(row.distributorId||row.supplier)||row.etaSentAt||row.dispatched||published[index]?.etaSentAt)return [];
+        const selected=resolveShipmentFormula(shipmentRequest,row);
+        if(!selected||shipmentFormulaKey(selected)!==shipmentFormulaKey(formula)||!canDeleteShipment({...request,shipmentDrafts:rows},index))return [];
+        return [{index,distributor:row.supplier||'Distributor',cases:row.casesShipped}];
+    });
+}
+function clearDistributorOrder(index:number){deletingShipmentIndex.value=index;deletingDistributorOrder.value=true;}
+function confirmShipmentDeletion(index:number){deletingShipmentIndex.value=index;deletingDistributorOrder.value=false;}
+function cancelShipmentDeletion(){deletingShipmentIndex.value=null;deletingDistributorOrder.value=false;}
+async function saveDistributorOrder(formulaIndex: number, selection: { distributorId: string; cases: number; unitsPerCase: number; fulfillmentType?: 'standard' | 'special' }) {
+    const request = props.request;
+    if (!request || saving.value || !hasSavedIssuance.value || !canStaffEdit.value) return;
+    const formula = shipmentFormulaChoices.value[formulaIndex];
+    const savedFormula = formula
+        ? shipmentFormulaOptions(request).find(saved => shipmentFormulaKey(saved) === shipmentFormulaKey(formula))
+        : undefined;
+    const distributor = distributorData.value?.distributors.find(item => item.id === selection.distributorId);
+    const key = String(formulaIndex);
+    delete distributorOrderFeedback[key];
+    if (!formula || !savedFormula || shipmentFormulaKey(formula) !== shipmentFormulaKey(savedFormula) || !distributor) {
+        distributorOrderFeedback[key] = { failed: true, message: 'Save the formula in Issuance and select a distributor before planning the order.' };
+        return;
+    }
+    const savedRows = staffShipmentRows(request);
+    const row: RequestShipment = {
+        ...blankShipment(), shipmentSource: 'distributor', shipmentFormula: savedFormula,
+        distributorId: distributor.id, supplier: distributor.name, casesShipped: selection.cases,
+        unitsPerCase: selection.unitsPerCase, fulfillmentType: selection.fulfillmentType,
+    };
+    await save({ shipmentDrafts: [...savedRows, row] }, updated => {
+        const persisted = staffShipmentRows(updated)[savedRows.length];
+        if (!persisted) return;
+        const localRows = [...(draft.shipments ?? savedRows)];
+        localRows.splice(savedRows.length, 0, persisted);
+        draft.shipments = localRows;
+    });
+    if (props.request?.id !== request.id) return;
+    distributorOrderFeedback[key] = error.value
+        ? { failed: true, message: error.value }
+        : { failed: false, message: 'Planned order saved. Open Shipping when you’re ready to send the ETA.' };
+}
+
+async function save(updates: Partial<RequestRecord> & {reserveTransferIndex?:number;deleteShipmentIndex?:number;sendEtaShipmentIndex?:number;confirmShipmentReceipts?:ShipmentReceiptSelection[];recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number}} = draft, applySavedDraft?: (request: RequestRecord) => void) {
     if (!props.request) {
         return;
     }
@@ -351,7 +404,10 @@ async function save(updates: Partial<RequestRecord> & {reserveTransferIndex?:num
         });
         Object.assign(savingRequest, result.request);
         window.dispatchEvent(new Event('request-messages-changed'));
-        if (props.request?.id===savingRequest.id) Object.assign(draft, copyRequest(result.request));
+        if (props.request?.id===savingRequest.id) {
+            if (applySavedDraft) applySavedDraft(result.request);
+            else Object.assign(draft, copyRequest(result.request));
+        }
     } catch (requestError) {
         error.value = (requestError as {data?:{statusMessage?:string;message?:string};statusMessage?:string;message?:string}).data?.statusMessage ?? (requestError as {data?:{message?:string}}).data?.message ?? (requestError as {statusMessage?:string}).statusMessage ?? (requestError as {message?:string}).message ?? 'Request could not be updated.';
     } finally {
@@ -557,6 +613,7 @@ async function openMoreInfo(){showMoreInfoComposer.value=true;moreInfoExpanded.v
 async function confirmDeleteShipment(){
     const index=deletingShipmentIndex.value;
     if(index===null || !props.request || !canStaffEdit.value)return;
+    const clearingDistributorOrder=deletingDistributorOrder.value;
     const savedCount=props.request.shipmentDrafts?.length ?? storedShipmentRows(props.request).length;
     if(index>=savedCount){
         draft.shipments?.splice(index,1);
@@ -565,10 +622,11 @@ async function confirmDeleteShipment(){
         if(error.value)return;
     }
     deletingShipmentIndex.value=null;
+    deletingDistributorOrder.value=false;
     editingEtaIndex.value=null;
     shipmentPublishNotice.value=null;
     shippingSaveStatus.value='idle';
-    shipmentDeleteNotice.value='Shipment deleted.';
+    shipmentDeleteNotice.value=clearingDistributorOrder?'Planned distributor order cleared.':'Shipment deleted.';
 }
 
 function editingShipmentLogistics(row:RequestShipment,index:number){return editingShipmentPlan(row,index)||(canStaffEdit.value&&row.shipmentSource==='agency'&&row.transferStatus==='reserved'&&!!row.transferId&&(!row.transferEtaSentAt||editingEtaIndex.value===index));}
@@ -803,13 +861,16 @@ async function saveAgencyUpdate() {
                 :split-order-types-enabled="splitOrderTypesEnabled"
                 @change-order="changeFormulaOrder"
             />
-            <fieldset class="local-surplus-assignment">
+            <fieldset class="local-surplus-assignment" :class="{'local-surplus-assignment-empty':!localAgencySurplusLots(authorization,formulaIndex).length}">
                 <div class="transfer-heading"><h4>On Hand</h4></div>
                 <div v-if="localAgencySurplusLots(authorization,formulaIndex).length" class="local-surplus-lots">
-                    <p class="muted-copy">Available units are shown for each lot. Enter the number to assign, then save. Saving reserves those units; they remain in the On Hand balance until the Local Agency records an issue.</p>
+                    <p class="muted-copy">Available units are shown for each lot. Enter the number to assign, then save Issuance. To release an assignment, choose Clear, then save Issuance.</p>
                     <div v-for="lot in localAgencySurplusLots(authorization,formulaIndex)" :key="lot.id" class="local-surplus-lot">
                         <div class="surplus-lot-info"><strong>{{surplusLotFormulaDescription(lot, products ?? [])}}</strong><small>{{lot.clinicName||'Clinic not specified'}}</small><small>Exp {{formatDisplayDate(lot.expirationDate)}}</small><span>{{localSurplusAvailable(lot,formulaIndex)}} {{unitLabel(localSurplusAvailable(lot,formulaIndex))}} available</span></div>
-                        <label class="field-label local-surplus-assign-field"><span>Assign<br />Units</span><input class="form-input" type="number" inputmode="numeric" min="0" :max="localSurplusAvailable(lot,formulaIndex)" :value="authorization.localSurplusAllocations?.find(row=>row.lotId===lot.id)?.units??0" :aria-label="`Units to assign from ${lot.clinicName||'clinic'}, expires ${lot.expirationDate}`" @input="setLocalSurplusAllocation(authorization,lot.id,Math.min(Number(($event.target as HTMLInputElement).value)||0,localSurplusAvailable(lot,formulaIndex)))" /></label>
+                        <div class="local-surplus-assign-control">
+                            <label class="field-label local-surplus-assign-field"><span>Assign<br />Units</span><input class="form-input" type="number" inputmode="numeric" min="0" :max="localSurplusAvailable(lot,formulaIndex)" :value="authorization.localSurplusAllocations?.find(row=>row.lotId===lot.id)?.units??0" :aria-label="`Units to assign from ${lot.clinicName||'clinic'}, expires ${lot.expirationDate}`" @input="setLocalSurplusAllocation(authorization,lot.id,Math.min(Number(($event.target as HTMLInputElement).value)||0,localSurplusAvailable(lot,formulaIndex)))" /></label>
+                            <button v-if="authorization.localSurplusAllocations?.some(row=>row.lotId===lot.id&&row.units>0)" class="text-button" type="button" :disabled="saving" @click="setLocalSurplusAllocation(authorization,lot.id,0)">Clear</button>
+                        </div>
                     </div>
                 </div>
                 <p v-else-if="transferStockError" class="form-error" role="alert">On Hand inventory could not be loaded. <button class="text-button" type="button" @click="refreshTransferStock()">Retry</button></p>
@@ -817,19 +878,39 @@ async function saveAgencyUpdate() {
                 <p v-else class="muted-copy">No matching units are available to assign from the requesting agency.</p>
                 <p v-if="assignedUnits(authorization)>0" class="muted-copy">{{ assignedUnits(authorization) }} {{ unitLabel(assignedUnits(authorization)) }} assigned to this formula.</p>
             </fieldset>
+            <RequestTransferAllocation :compact="true" :lots="otherAgencyLots(authorization)" :selections="formulaTransferSelections(authorization)" :agencies="transferAgencies?.agencies??[]" :busy="saving" :loaded="!!transferStock" :load-error="!!transferStockError" :message="issuanceTransferMessage" @select="(lot,units)=>selectIssuanceTransfer(authorization,lot,units)" @reserve="reserveIssuanceTransfer" @remove="removeIssuanceTransfer" @refresh="refreshTransferStock" />
             <div v-if="splitOrderTypesEnabled" class="form-grid fulfillment-allocation-fields">
                 <label class="field-label">Standard Order Cases<input v-model.number="authorization.standardCases" class="form-input authorization-number" type="number" inputmode="numeric" min="0" step="1" :aria-label="`Formula ${formulaIndex+1} Standard Order Cases`" :disabled="saving" /></label>
                 <label class="field-label">Special Order Cases<input v-model.number="authorization.specialOrderCases" class="form-input authorization-number" type="number" inputmode="numeric" min="0" step="1" :aria-label="`Formula ${formulaIndex+1} Special Order Cases`" :disabled="saving" /></label>
                 <p class="muted-copy fulfillment-allocation-help">Standard and Special Order cases must total {{authorization.approvedCases??0}} cases to order.</p>
             </div>
-            <RequestTransferAllocation v-if="otherAgencyLots(authorization).length" :lots="otherAgencyLots(authorization)" :selections="formulaTransferSelections(authorization)" :agencies="transferAgencies?.agencies??[]" :busy="saving" :loaded="!!transferStock" :load-error="!!transferStockError" :message="issuanceTransferMessage" @select="(lot,units)=>selectIssuanceTransfer(authorization,lot,units)" @reserve="reserveIssuanceTransfer" @remove="removeIssuanceTransfer" @refresh="refreshTransferStock" />
-            <RequestSupplyPlan
-                :published-shipments="requestShipments(request)"
+            <RequestDistributorOrder
                 :request="{ ...request, ...draft }"
                 :authorization="authorization"
-                :formula-description="authorizationProduct(authorization)?.formulaDescription"
+                :published-shipments="requestShipments(request)"
                 :units-per-case="authorizationUnitsPerCase(authorization)"
-            />
+                :distributors="distributorData?.distributors ?? []"
+                :distributor-status="distributorStatus"
+                :issuance-saved="hasSavedIssuance"
+                :busy="saving"
+                :split-orders="splitOrderTypesEnabled"
+                :planned-orders="distributorOrdersFor(authorization)"
+                :feedback="distributorOrderFeedback[String(formulaIndex)]"
+                @retry-distributors="refreshDistributors()"
+                @clear-order="clearDistributorOrder"
+                @save="selection => saveDistributorOrder(formulaIndex, selection)"
+            >
+                <template #default="{ preview }">
+                    <RequestSupplyPlan
+                        :published-shipments="requestShipments(request)"
+                        :request="{ ...request, ...draft }"
+                        :authorization="authorization"
+                        :formula-description="authorizationProduct(authorization)?.formulaDescription"
+                        :units-per-case="authorizationUnitsPerCase(authorization)"
+                        :order-preview="preview"
+                    />
+                </template>
+            </RequestDistributorOrder>
             </fieldset>
             <div class="issuance-heading"><h3><label :for="`next-steps-${request.id}`">Next Steps</label></h3></div>
             <textarea :id="`next-steps-${request.id}`" v-model="draft.nextSteps" class="form-textarea" placeholder="Add instructions or follow-up notes." />
@@ -960,7 +1041,7 @@ async function saveAgencyUpdate() {
                             <button v-if="shipment.transferEtaSentAt && editingShipmentLogistics(shipment,index)" class="button button-ghost" type="button" :disabled="saving" @click="cancelEtaEdit(index)">Cancel</button>
                             <span v-if="shipment.transferEtaSentAt && !editingShipmentLogistics(shipment,index)" class="shipment-sent-status" role="status">✓ ETA Sent</span>
                         </template>
-                        <button v-if="canStaffEdit && canDeleteShipment({...request,shipmentDrafts:draft.shipments},index)" type="button" class="text-button" :disabled="saving" :aria-label="`Delete Shipment ${index+1}`" @click="deletingShipmentIndex=index">Delete Shipment</button>
+                        <button v-if="canStaffEdit && canDeleteShipment({...request,shipmentDrafts:draft.shipments},index)" type="button" class="text-button" :disabled="saving" :aria-label="`Delete Shipment ${index+1}`" @click="confirmShipmentDeletion(index)">Delete Shipment</button>
                         <span v-if="shipment.transferId && shipment.transferStatus==='reserved'" class="shipment-sent-status" role="status"><span aria-hidden="true">✓</span> Transfer Requested</span><span v-else-if="shipment.transferId" :class="shipment.transferStatus==='received'?'shipment-sent-status':'shipment-transit-status'" role="status"><span v-if="shipment.transferStatus!=='received'" aria-hidden="true">→</span> {{shipment.transferStatus==='received'?'Confirmed Receipt':'In Transit'}}</span>
                         <NuxtLink v-if="shipment.transferId" :to="{path:'/surplus',query:{transfer:shipment.transferId},hash:`#transfer-${shipment.transferId}`}" class="text-button">View Transfer</NuxtLink>
                         <p v-if="transferAuthorizationIndex===index && transferAuthorizationMessage" class="form-error transfer-authorization-error" role="alert">{{transferAuthorizationMessage}}</p>
@@ -968,7 +1049,7 @@ async function saveAgencyUpdate() {
                     <div v-else-if="canStaffEdit && !shipmentReceived(request,shipment) && shipment.receivedCases===undefined && !shipment.issue && !shipment.deletedIssues?.length" class="shipping-save-action">
                         <button class="button button-secondary" type="button" :disabled="saving" :aria-label="`${shipment.etaSentAt?(editingShipmentPlan(shipment,index)?'Send Update':'Edit ETA'):'Send ETA'} for shipment ${index+1}`" @click="editOrSendEta(index)">{{ sendingEtaIndex === index ? 'Sending…' : shipment.etaSentAt ? (editingShipmentPlan(shipment,index)?'Send Update':'Edit ETA') : 'Send ETA' }}</button>
                         <button v-if="shipment.etaSentAt && editingShipmentPlan(shipment,index)" class="button button-ghost" type="button" :disabled="saving" :aria-label="`Cancel ETA edit for shipment ${index+1}`" @click="cancelEtaEdit(index)">Cancel</button>
-                        <button v-if="canStaffEdit && canDeleteShipment({...request,shipmentDrafts:draft.shipments},index)" type="button" class="text-button" :disabled="saving" :aria-label="`Delete Shipment ${index+1}`" @click="deletingShipmentIndex=index">Delete Shipment</button>
+                        <button v-if="canStaffEdit && canDeleteShipment({...request,shipmentDrafts:draft.shipments},index)" type="button" class="text-button" :disabled="saving" :aria-label="`Delete Shipment ${index+1}`" @click="confirmShipmentDeletion(index)">Delete Shipment</button>
                         <span v-if="!shipment.etaSentAt" class="save-feedback" role="status">Draft · Not sent</span><span v-else-if="!shipmentHasUnsentChanges(shipment,requestShipments(request)[index])" class="shipment-sent-status" role="status"><span aria-hidden="true">✓</span> {{shipmentPublishNotice?.index===index && shipmentPublishNotice.updated ? 'Update Sent' : 'ETA Sent'}}</span>
                     </div>
                     <p v-if="etaSendError?.requestId === request.id && etaSendError.index === index" class="form-error" role="alert">{{ etaSendError.message }}</p>
@@ -1042,12 +1123,12 @@ async function saveAgencyUpdate() {
         <div v-if="canStaffEdit && allShipmentsConfirmed(request)" class="authorization-downloads detail-section"><a class="button button-secondary" :href="`/api/requests/${request.id}/shipment-confirmation.pdf`" target="_blank" rel="noopener">Download Shipment Confirmation</a></div>
         <hr v-if="canCollapseReviewDetails && request.status!=='denied'" class="cdph-section-divider" />
 
-        <div v-if="canStaffEdit && deletingShipmentIndex!==null" class="confirmation-backdrop" @click.self="!saving && (deletingShipmentIndex=null)" @keydown.esc="!saving && (deletingShipmentIndex=null)">
+        <div v-if="canStaffEdit && deletingShipmentIndex!==null" class="confirmation-backdrop" @click.self="!saving && cancelShipmentDeletion()" @keydown.esc="!saving && cancelShipmentDeletion()">
             <div class="confirmation-modal" role="dialog" aria-modal="true" aria-labelledby="delete-shipment-title">
-                <h3 id="delete-shipment-title">Are you sure you want to delete this shipment?</h3>
+                <h3 id="delete-shipment-title">{{deletingDistributorOrder?'Are you sure you want to clear this planned distributor order?':'Are you sure you want to delete this shipment?'}}</h3>
                 <div class="form-actions">
-                    <button class="button button-ghost" type="button" :disabled="saving" @click="deletingShipmentIndex=null">Cancel</button>
-                    <button class="button button-danger" type="button" :disabled="saving" @click="confirmDeleteShipment">{{saving?'Deleting…':'Delete Shipment'}}</button>
+                    <button class="button button-ghost" type="button" :disabled="saving" @click="cancelShipmentDeletion">Cancel</button>
+                    <button class="button button-danger" type="button" :disabled="saving" @click="confirmDeleteShipment">{{saving?'Clearing…':deletingDistributorOrder?'Clear Order':'Delete Shipment'}}</button>
                 </div>
                 <p v-if="error" class="form-error" role="alert">{{error}}</p>
             </div>
@@ -1159,6 +1240,7 @@ async function saveAgencyUpdate() {
 .matching-surplus-option strong {font-size:.95em;}
 .matching-surplus-option small {color:var(--muted);font-size:.88em;line-height:1.35;}
 .local-surplus-assignment {display:grid;gap:10px;margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:10px;}
+.local-surplus-assignment-empty {gap:6px;margin:8px 0;padding:10px 12px;}
 .local-surplus-assignment h4 {margin:0;font-size:1rem;}
 .local-surplus-assignment > p {margin:0;font-size:.875rem;line-height:1.5;}
 .local-surplus-lots {display:grid;}
@@ -1170,6 +1252,7 @@ async function saveAgencyUpdate() {
 .local-surplus-assign-field {flex:0 0 auto;margin:0 0 0 auto;justify-items:end;}
 .local-surplus-assign-field > span {width:100%;line-height:1.2;}
 .local-surplus-assign-field .form-input {box-sizing:border-box;width:60px;max-width:100%;}
+.local-surplus-assign-control {display:grid;justify-items:end;gap:3px;flex:0 0 auto;margin-left:auto;}
 .anticipated-surplus-row {display:grid;grid-template-columns:minmax(220px,2fr) repeat(2,minmax(150px,1fr)) auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);}
 .anticipated-surplus-row > div {display:grid;gap:3px;}
 .anticipated-surplus-row > div > span,.anticipated-surplus-row small {color:var(--muted);font-size:12px;}

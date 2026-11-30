@@ -122,3 +122,25 @@ export function remainingSupplyOrder(request:Partial<RequestRecord>,authorizatio
  const stillToPlan=supply.unknownPlannedUnits?undefined:Math.max(0,supply.pending-supply.plannedUnits);
  return {supply,needed:supply.pending,cases,orderUnits,surplus,unitsPerCase,stillToPlan};
 }
+
+export interface DistributorOrderPreview {
+    cases: number;
+    distributor?: string;
+}
+
+export function supplyPlanWithDistributorPreview(plan: ReturnType<typeof remainingSupplyOrder>, preview?: DistributorOrderPreview) {
+    const unitsPerCase = plan.unitsPerCase;
+    const units = preview && validUnitSize(unitsPerCase) ? preview.cases * unitsPerCase : undefined;
+    const previewRow: SupplySourceRow | undefined = preview ? {
+        key: 'unsaved-distributor-order', kind: 'distributor', stage: 'planned',
+        label: preview.distributor ? `Planned from ${preview.distributor}` : 'Planned Distributor Order',
+        units, cases: preview.cases, unitsPerCase,
+    } : undefined;
+    if (!preview && !plan.supply.plannedUnits) return { previewRow, stillToPlan: plan.stillToPlan, surplus: plan.surplus };
+    if ((preview && units === undefined) || !validUnitSize(unitsPerCase) || plan.stillToPlan === undefined || plan.supply.unknown)
+        return { previewRow, stillToPlan: undefined, surplus: undefined };
+    const stillToPlan = Math.max(0, plan.stillToPlan - (units ?? 0));
+    const recommendedUnits = Math.ceil(stillToPlan / unitsPerCase) * unitsPerCase;
+    const surplus = Math.max(0, (plan.supply.surplus ?? 0) + plan.supply.plannedUnits + (units ?? 0) + recommendedUnits - plan.needed);
+    return { previewRow, stillToPlan, surplus };
+}

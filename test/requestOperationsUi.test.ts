@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 const list = readFileSync(new URL('../app/components/RequestList.vue', import.meta.url), 'utf8');
 const medical = readFileSync(new URL('../app/features/requests/components/RequestMedicalDetails.vue', import.meta.url), 'utf8');
 const authorization = readFileSync(new URL('../app/features/requests/components/RequestAuthorizationFields.vue', import.meta.url), 'utf8');
+const distributorOrder = readFileSync(new URL('../app/features/requests/components/RequestDistributorOrder.vue', import.meta.url), 'utf8');
 const drawer = readFileSync(new URL('../app/components/RequestDetailDrawer.vue', import.meta.url), 'utf8');
 
 describe('request operations UI', () => {
@@ -119,10 +120,12 @@ describe('request operations UI', () => {
         expect(authorization).toContain('Units Per Case');
         expect(authorization).toContain('Yield');
         expect(authorization).toContain('Total Units Approved');
-        expect(drawer).toContain('<fieldset class="local-surplus-assignment">');
+        expect(drawer).toContain('<fieldset class="local-surplus-assignment" :class=');
         expect(drawer).toContain('No matching units are available to assign from the requesting agency.');
         expect(drawer).toContain('Assign<br />Units');
         expect(drawer).toContain('On Hand</h4>');
+        expect(drawer).not.toContain('<RequestTransferAllocation v-if="otherAgencyLots(authorization).length"');
+        expect(drawer).toContain(':compact="true"');
         expect(drawer).toMatch(/class="authorization-formula"[\s\S]*?<RequestAuthorizationFields[\s\S]*?<RequestTransferAllocation[\s\S]*?@reserve="reserveIssuanceTransfer"[\s\S]*?<RequestSupplyPlan[\s\S]*?<\/fieldset>\s*<div class="issuance-heading"><h3><label[^>]*>Next Steps/);
         expect(drawer).toContain('Upload all {{ shipment.transferLabelCount }} requested shipping');
         expect(drawer).toContain('<RequestSupplyPlan');
@@ -135,6 +138,22 @@ describe('request operations UI', () => {
         expect(drawer.indexOf('Issuance')).toBeLessThan(drawer.indexOf('Next Steps'));
     });
 
+    it('keeps order calculations in Supply Plan and makes clearing On Hand allocations clear', () => {
+        expect(distributorOrder).not.toContain('Units Still to Plan');
+        expect(distributorOrder).not.toContain('<dt>Recommended Cases</dt>');
+        expect(distributorOrder).not.toContain('Extra Units from Recommended Cases');
+        expect(distributorOrder).toContain('Cases to Plan');
+        expect(drawer).toContain('>Clear</button>');
+        expect(drawer).toContain('choose Clear, then save Issuance');
+    });
+
+    it('lets staff clear a planned distributor order from its Distributor Order panel', () => {
+        expect(distributorOrder).toContain('plannedOrders');
+        expect(distributorOrder).toContain('Clear order');
+        expect(drawer).toContain('@clear-order="clearDistributorOrder"');
+        expect(drawer).toContain('Are you sure you want to clear this planned distributor order?');
+    });
+
     it('keeps approval pending for agencies until issuance is saved and hides the unfinished authorization',()=>{
         expect(list).toContain("function agencyIssuancePending(request:RequestRecord)");
         expect(list).toContain(":status=\"agencyIssuancePending(request)?'pending':request.status\"");
@@ -144,7 +163,7 @@ describe('request operations UI', () => {
 
         expect(drawer).toContain('v-if="canAccessShipping" ref="shippingSection"');
         expect(drawer).toContain('Save the issuance and supply plan before creating a shipment.');
-        expect(drawer).toContain('Saving reserves those units; they remain in the On Hand balance');
+        expect(drawer).toContain('choose Clear, then save Issuance');
         expect(drawer.indexOf('v-if="error" class="form-error" role="alert">{{error}}</p>')).toBeLessThan(drawer.indexOf('class="staff-save-action"'));
     });
 });

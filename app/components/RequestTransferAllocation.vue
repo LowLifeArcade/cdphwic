@@ -3,18 +3,18 @@ import {unitLabel} from '~/../shared/quantityLabels';
 import type {SurplusLot} from '~/../shared/surplus';
 import type {RequestShipment} from '~/../shared/requestShipments';
 import {formatDisplayDate} from '~/../shared/requestPresentation';
-const props=defineProps<{lots:SurplusLot[];selections:Array<{row:RequestShipment;index:number}>;agencies:Array<{id:number;name:string}>;busy:boolean;loaded:boolean;loadError:boolean;message?:string}>();
+const props=defineProps<{lots:SurplusLot[];selections:Array<{row:RequestShipment;index:number}>;agencies:Array<{id:number;name:string}>;busy:boolean;loaded:boolean;loadError:boolean;message?:string;compact?:boolean}>();
 const emit=defineEmits<{select:[lot:SurplusLot,units:number];reserve:[index:number];remove:[index:number];refresh:[]}>();
 function agency(id?:number){return props.agencies.find(item=>item.id===id)?.name||`Agency ${id??'—'}`;}
 function selection(lot:SurplusLot){return props.selections.find(item=>item.row.sourceLotId===lot.id&&!item.row.transferId);}
 </script>
 <template>
-    <section class="transfer-allocation" aria-label="Other Agency Surplus">
-        <div class="transfer-heading"><h4>Other Agency Surplus</h4><button type="button" class="text-button" :disabled="busy" @click="emit('refresh')">Refresh Stock</button></div>
-        <p class="muted-copy">Choose transfer units before planning the distributor order. Reserve Stock saves the issuance details and asks the sending agency to confirm availability.</p>
+    <section class="transfer-allocation" :class="{'transfer-allocation-compact':compact}" aria-label="Other Agency Transfer">
+        <div class="transfer-heading"><h4>Other Agency Transfer</h4><button type="button" class="text-button" :disabled="busy" @click="emit('refresh')">Refresh Stock</button></div>
+        <p v-if="!compact || lots.length" class="muted-copy">Choose transfer units before planning the distributor order. Reserve Stock saves the issuance details and asks the sending agency to confirm availability.</p>
         <p v-if="loadError" role="alert" class="form-error">Unable to load other agency surplus. Refresh Stock to try again.</p>
         <p v-else-if="!loaded" role="status">Loading matching surplus…</p>
-        <p v-else-if="!lots.length" class="muted-copy">No matching, available surplus at other agencies.</p>
+        <p v-else-if="!lots.length" class="muted-copy">No matching stock available at other agencies.</p>
         <article v-for="lot in lots" :key="lot.id" class="transfer-lot">
             <div class="surplus-lot-info"><strong>{{agency(lot.agencyId)}}</strong><small>{{lot.clinicName||'Clinic not specified'}}</small><small>Exp {{formatDisplayDate(lot.expirationDate)}}</small><span>{{lot.onHand-lot.reserved}} {{unitLabel(lot.onHand-lot.reserved)}} available</span></div>
             <template v-if="!selection(lot)?.row.transferId">
@@ -35,6 +35,8 @@ function selection(lot:SurplusLot){return props.selections.find(item=>item.row.s
 </template>
 <style scoped>
 .transfer-allocation {margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:10px;}
+.transfer-allocation-compact {margin:8px 0;padding:10px 12px;}
+.transfer-allocation-compact p {margin-top:4px;margin-bottom:0;}
 .transfer-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
 .transfer-heading h4,.selected-transfers h5 {margin:0;font-size:1rem;}
 .transfer-allocation p {margin:10px 0;font-size:.875rem;}
