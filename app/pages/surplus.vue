@@ -395,10 +395,10 @@ const expiredCountWarning = computed(() => modal.value === 'new' && !!input.expi
 const confirmedExpiredDate = ref(false);
 watch([() => modal.value, () => input.expirationDate], () => { confirmedExpiredDate.value = false; }, { flush: 'sync' });
 const recordedSurplusAction = computed(() => {
-    if (modal.value !== 'new' || reviewer.value || !input.expirationDate) return '';
+    if (modal.value !== 'new' || !input.expirationDate) return '';
     const disposition = surplusDisposition(input.expirationDate, localDate());
-    if (disposition === 'destruction') return 'Destruction required. Destroy this formula, then record verified destruction.';
-    if (disposition === 'donation') return 'Donation required. Arrange donation of this formula and record the donation.';
+    if (disposition === 'destruction') return 'Less than 45 days remain before expiration. Destroy the formula and record verified destruction.';
+    if (disposition === 'donation') return '45–60 days remain before expiration. Arrange donation and record it.';
     return '';
 });
 async function submit() {

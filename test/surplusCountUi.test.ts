@@ -40,8 +40,9 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('<th>Date Recorded</th>');
   expect(page).toContain('row.lot.recordedAt');
   expect(page).toContain('v-if="recordedSurplusAction" role="status"');
-  expect(page).toContain("if (disposition === 'destruction') return 'Destruction required.");
-  expect(page).toContain("if (disposition === 'donation') return 'Donation required.");
+  expect(page).toContain("if (disposition === 'destruction') return 'Less than 45 days remain before expiration. Destroy the formula and record verified destruction.';");
+  expect(page).toContain("if (disposition === 'donation') return '45–60 days remain before expiration. Arrange donation and record it.';");
+  expect(page).toContain("if (modal.value !== 'new' || !input.expirationDate) return '';");
  });
 
  it('offers agencies audited donation and destruction actions only for eligible stock',()=>{
