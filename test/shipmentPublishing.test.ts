@@ -66,9 +66,14 @@ it('does not let a draft change receipt history or remove published shipments',a
 });
 it('strips private drafts from agency response objects without changing the saved record',async()=>{
  const {withoutShipmentDrafts,staffShipmentRows,shipmentHasUnsentChanges}=await import('../shared/shipmentPublishing');
- const row={eta:'2026-11-01',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['A'],etaSentAt:'2026-10-30'};
- const record={id:1,shipments:[row],shipmentDrafts:[{...row,eta:'2026-11-06'}]};
- expect(withoutShipmentDrafts(record)).not.toHaveProperty('shipmentDrafts');expect(record.shipmentDrafts).toHaveLength(1);
+ const row={eta:'2026-11-01',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['A'],etaSentAt:'2026-10-30',shipmentSource:'distributor' as const,supplier:'Second Distributor',shipmentFormula:{productName:'Example Formula',productForm:'powder' as const}};
+ const privateSpecial={...row,eta:'',etaSentAt:undefined,casesShipped:2,trackingNumbers:[],supplier:'Second Distributor',unitsPerCase:6};
+ const privateMcKesson={...privateSpecial,casesShipped:3,supplier:'McKesson'};
+ const record={id:1,productName:'Example Formula',requestedFormulas:[{productName:'Example Formula',productForm:'powder' as const,ouncesPrescribed:1}],formulaAuthorizations:[{productName:'Example Formula',formulaName:'Example Formula',productForm:'powder' as const,unitsPerCase:6,benefitIssuances:[]}],shipments:[row],shipmentDrafts:[{...row,eta:'2026-11-06'},privateSpecial,privateMcKesson]};
+ const publicRecord=withoutShipmentDrafts(record);
+ expect(publicRecord).not.toHaveProperty('shipmentDrafts');expect(record.shipmentDrafts).toHaveLength(3);
+ expect(publicRecord.pendingSpecialOrders).toEqual([{formulaKey:'["example formula","powder",""]',units:12,cases:2,looseUnits:0,unitsPerCase:6}]);
+ expect(JSON.stringify(publicRecord.pendingSpecialOrders)).not.toContain('Second Distributor');
  expect(staffShipmentRows(record as any)[0]!.eta).toBe('2026-11-06');expect(shipmentHasUnsentChanges(record.shipmentDrafts[0]!,row)).toBe(true);
 });
 it('inserts a replacement before unrelated private drafts and keeps it editable',async()=>{

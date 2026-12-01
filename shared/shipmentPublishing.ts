@@ -1,6 +1,9 @@
 import type {RequestRecord} from './domain';
 import {requestShipments,type RequestShipment} from './requestShipments';
 import {shipmentReceived} from './shipmentReceipts';
+import {isMcKessonDistributorName} from './distributors';
+import {resolveShipmentFormula,shipmentFormulaKey} from './shipmentFormulas';
+import {validUnitSize} from './shipmentQuantities';
 export function shipmentPlan(row:RequestShipment) {
  return {shipmentFormula:row.shipmentFormula,fulfillmentType:row.fulfillmentType,unitsToTransfer:row.unitsToTransfer,shipmentSource:row.shipmentSource,sourceAgencyId:row.sourceAgencyId,sourceLotId:row.sourceLotId,eta:row.eta,casesShipped:row.casesShipped,carrier:row.carrier,trackingNumbers:row.trackingNumbers,unitsPerCase:row.unitsPerCase,distributorId:row.distributorId,supplier:row.supplier,looseUnitsShipped:row.looseUnitsShipped};
 }
@@ -17,6 +20,19 @@ export function staffShipmentRows(request:RequestRecord):RequestShipment[] {
  });
 }
 export function withoutShipmentDrafts<T extends Partial<RequestRecord>>(request:T):T {
- const {shipmentDrafts,deletedShipments,...publicRequest}=request;
- return publicRequest as T;
+ const {shipmentDrafts,deletedShipments,pendingSpecialOrders:_pendingSpecialOrders,...publicRequest}=request;
+ const pendingSpecialOrders=new Map<string,{formulaKey:string;units:number;cases:number;looseUnits:number;unitsPerCase:number}>();
+ for(const [index,row] of (shipmentDrafts??[]).entries()){
+  if(row.shipmentSource==='agency'||isMcKessonDistributorName(row.supplier)||row.replacementFor!==undefined)continue;
+  const published=request.shipments?.[index];
+  if(published?.etaSentAt)continue;
+  const formulaKey=shipmentFormulaKey(resolveShipmentFormula(request,row));
+  if(!formulaKey)continue;
+  const unitsPerCase=row.unitsPerCase??request.formulaAuthorizations?.find(authorization=>shipmentFormulaKey({productName:authorization.formulaName||authorization.productName,productForm:authorization.productForm,flavor:authorization.flavor})===formulaKey)?.unitsPerCase;
+  if(row.casesShipped>0&&!validUnitSize(unitsPerCase))continue;
+  const cases=row.casesShipped,looseUnits=row.looseUnitsShipped??0,units=cases*(unitsPerCase??0)+looseUnits;
+  const current=pendingSpecialOrders.get(formulaKey);
+  pendingSpecialOrders.set(formulaKey,{formulaKey,units:(current?.units??0)+units,cases:(current?.cases??0)+cases,looseUnits:(current?.looseUnits??0)+looseUnits,unitsPerCase:unitsPerCase??0});
+ }
+ return {...publicRequest,...(pendingSpecialOrders.size?{pendingSpecialOrders:[...pendingSpecialOrders.values()]}:{})} as T;
 }

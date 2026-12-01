@@ -42,9 +42,8 @@ describe('request operations UI', () => {
         expect(issuanceSummary).not.toContain('Local Agency surplus:');
         expect(issuanceSummary).toContain('Pending: {{supplies[index]!.pending}} {{unitLabel(supplies[index]!.pending)}}');
         expect(issuanceSummary).toContain('.supply-breakdown .pending-supply {color:var(--blue-accent);font-weight:600;}');
-        expect(issuanceSummary).toContain('props.request.shipmentDrafts??props.request.shipments');
-        expect(issuanceSummary).toContain("source.pending&&source.kind==='distributor'&&source.specialOrder");
-        expect(issuanceSummary).toContain("label:'Special Order'");
+        expect(issuanceSummary).toContain('props.request.pendingSpecialOrders');
+        expect(issuanceSummary).toContain("label:'Pending Special Order'");
         expect(issuanceSummary).toContain('Special Orders can take 3+ weeks to arrive. ETA will appear when sent.');
         expect(issuanceSummary).not.toContain('Still to supply:');
     });

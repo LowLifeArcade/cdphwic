@@ -103,6 +103,7 @@ export interface RequestRecord {
     internalComments?: string;
     trackingNumber?: string;
     shipmentDrafts?: RequestRecord['shipments'];
+    pendingSpecialOrders?: Array<{formulaKey:string;units:number;cases:number;looseUnits:number;unitsPerCase:number}>;
     deletedShipments?: Array<{shipment:NonNullable<RequestRecord['shipments']>[number];draft?:NonNullable<RequestRecord['shipments']>[number];deletedAt:string;deletedBy:number}>;
     shipments?: Array<{
         shipmentFormula?:import('./shipmentFormulas').ShipmentFormula;

@@ -4,18 +4,18 @@ import {unitLabel} from '~/../shared/quantityLabels';
 import type {ProductRecord,RequestRecord} from '~/../shared/domain';
 import {formulaAuthorizations,formatIssuanceMonth,type FormulaAuthorization} from '~/../shared/formulaAuthorizations';
 import {issuanceSupplySources} from '~/../shared/issuanceSupply';
+import {shipmentFormulaKey} from '~/../shared/shipmentFormulas';
 import {formulaFormLabel} from '~/../shared/requestPresentation';
 const props=defineProps<{request:RequestRecord;products?:ProductRecord[]}>();
 const emit=defineEmits<{recordIssue:[command:{formulaIndex:number;month:string;units:number}]}>();
 const authorizations=computed(()=>formulaAuthorizations(props.request));
 const supplies=computed(()=>authorizations.value.map(row=>{
-    const draftRequest={...props.request,shipments:props.request.shipmentDrafts??props.request.shipments};
-    const supply=issuanceSupplySources(draftRequest,row,true,props.request.shipments);
-    return {...supply,rows:supply.rows
-        .filter(source=>!(source.pending&&source.kind==='transfer')&&!(source.pending&&source.kind==='distributor'&&!source.specialOrder))
-        .map(source=>source.pending&&source.kind==='distributor'&&source.specialOrder?{...source,label:'Special Order'}:source)};
+    const supply=issuanceSupplySources(props.request,row);
+    const formulaKey=shipmentFormulaKey({...row,productName:row.formulaName||row.productName});
+    const pendingRows=(props.request.pendingSpecialOrders??[]).filter(order=>order.formulaKey===formulaKey).map((order,index)=>({key:`pending-special-order-${index}`,kind:'distributor' as const,label:'Pending Special Order',units:order.units,cases:order.cases,looseUnits:order.looseUnits,unitsPerCase:order.unitsPerCase,pending:false,specialOrder:true,stage:'planned' as const}));
+    return {...supply,rows:[...supply.rows.filter(source=>source.kind!=='surplus'),...pendingRows,...supply.rows.filter(source=>source.kind==='surplus')],pending:Math.max(0,supply.pending-pendingRows.reduce((total,order)=>total+order.units,0))};
 }));
-function hasPendingSpecialOrder(rows:ReturnType<typeof issuanceSupplySources>['rows']){return rows.some(row=>row.kind==='distributor'&&row.pending&&row.specialOrder);}
+function hasPendingSpecialOrder(rows:ReturnType<typeof issuanceSupplySources>['rows']){return rows.some(row=>row.kind==='distributor'&&row.label==='Pending Special Order');}
 function product(row:FormulaAuthorization){return authorizationCatalogProduct(props.products??[],row);}
 function assigned(row:FormulaAuthorization){return (row.localSurplusAllocations??[]).reduce((sum,allocation)=>sum+allocation.units,0);}
 function localIssueTarget(row:FormulaAuthorization,month:string){let remaining=assigned(row);for(const issuance of [...row.benefitIssuances].filter(item=>item.month&&item.quantity>0).sort((a,b)=>a.month.localeCompare(b.month))){const target=Math.min(issuance.quantity,remaining);remaining-=target;if(issuance.month===month)return target;}return 0;}
