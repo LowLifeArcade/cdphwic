@@ -1,5 +1,5 @@
 import type {RequestRecord} from './domain';
-import {requestShipments,type RequestShipment} from './requestShipments';
+import {hasShipmentDetails,requestShipments,type RequestShipment} from './requestShipments';
 import {shipmentReceived} from './shipmentReceipts';
 import {isMcKessonDistributorName} from './distributors';
 import {resolveShipmentFormula,shipmentFormulaKey} from './shipmentFormulas';
@@ -20,7 +20,8 @@ export function staffShipmentRows(request:RequestRecord):RequestShipment[] {
  });
 }
 export function withoutShipmentDrafts<T extends Partial<RequestRecord>>(request:T):T {
- const {shipmentDrafts,deletedShipments,pendingSpecialOrders:_pendingSpecialOrders,...publicRequest}=request;
+ const {shipmentDrafts,deletedShipments,pendingSpecialOrders:_pendingSpecialOrders,anticipatedShipmentCount:_anticipatedShipmentCount,...publicRequest}=request;
+ const anticipatedShipmentCount=(shipmentDrafts??[]).filter(hasShipmentDetails).length;
  const pendingSpecialOrders=new Map<string,{formulaKey:string;units:number;cases:number;looseUnits:number;unitsPerCase:number}>();
  for(const [index,row] of (shipmentDrafts??[]).entries()){
   if(row.shipmentSource==='agency'||isMcKessonDistributorName(row.supplier)||row.replacementFor!==undefined)continue;
@@ -34,5 +35,5 @@ export function withoutShipmentDrafts<T extends Partial<RequestRecord>>(request:
   const current=pendingSpecialOrders.get(formulaKey);
   pendingSpecialOrders.set(formulaKey,{formulaKey,units:(current?.units??0)+units,cases:(current?.cases??0)+cases,looseUnits:(current?.looseUnits??0)+looseUnits,unitsPerCase:unitsPerCase??0});
  }
- return {...publicRequest,...(pendingSpecialOrders.size?{pendingSpecialOrders:[...pendingSpecialOrders.values()]}:{})} as T;
+ return {...publicRequest,...(anticipatedShipmentCount?{anticipatedShipmentCount}:{}),...(pendingSpecialOrders.size?{pendingSpecialOrders:[...pendingSpecialOrders.values()]}:{})} as T;
 }

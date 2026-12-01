@@ -44,6 +44,13 @@ it('saves an incomplete new draft without creating a published shipment or chang
  expect(saved.shipments).toBeUndefined();expect(saved.status).toBe('in_progress');expect(saved.eta).toBeUndefined();
  await expect(updateSubmittedRequest(db,saved,{shipmentDrafts:saved.shipmentDrafts},false,0)).rejects.toMatchObject({statusCode:400});
 });
+it('does not persist the response-only anticipated shipment count',async()=>{
+ const {db}=surplusDb();
+ const base=await ensureSubmittedRequest(db,{id:9978,submissionId:'response-only-shipment-count',agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Example',status:'in_progress'});
+ const saved=await updateSubmittedRequest(db,base,{anticipatedShipmentCount:42});
+ expect(saved).not.toHaveProperty('anticipatedShipmentCount');
+ expect((await ensureSubmittedRequest(db,saved)).anticipatedShipmentCount).toBeUndefined();
+});
 it('saves a formula-specific distributor order plan without publishing an ETA or changing an existing shipment', async () => {
  const {db}=surplusDb();
  const first={productName:'Nutramigen',productForm:'powder' as const};
@@ -69,9 +76,11 @@ it('strips private drafts from agency response objects without changing the save
  const row={eta:'2026-11-01',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['A'],etaSentAt:'2026-10-30',shipmentSource:'distributor' as const,supplier:'Second Distributor',shipmentFormula:{productName:'Example Formula',productForm:'powder' as const}};
  const privateSpecial={...row,eta:'',etaSentAt:undefined,casesShipped:2,trackingNumbers:[],supplier:'Second Distributor',unitsPerCase:6};
  const privateMcKesson={...privateSpecial,casesShipped:3,supplier:'McKesson'};
- const record={id:1,productName:'Example Formula',requestedFormulas:[{productName:'Example Formula',productForm:'powder' as const,ouncesPrescribed:1}],formulaAuthorizations:[{productName:'Example Formula',formulaName:'Example Formula',productForm:'powder' as const,unitsPerCase:6,benefitIssuances:[]}],shipments:[row],shipmentDrafts:[{...row,eta:'2026-11-06'},privateSpecial,privateMcKesson]};
+ const placeholder={eta:'',casesShipped:0,carrier:'fedex' as const,trackingNumbers:[]};
+ const record={id:1,productName:'Example Formula',requestedFormulas:[{productName:'Example Formula',productForm:'powder' as const,ouncesPrescribed:1}],formulaAuthorizations:[{productName:'Example Formula',formulaName:'Example Formula',productForm:'powder' as const,unitsPerCase:6,benefitIssuances:[]}],shipments:[row],shipmentDrafts:[{...row,eta:'2026-11-06'},privateSpecial,privateMcKesson,placeholder]};
  const publicRecord=withoutShipmentDrafts(record);
- expect(publicRecord).not.toHaveProperty('shipmentDrafts');expect(record.shipmentDrafts).toHaveLength(3);
+ expect(publicRecord).not.toHaveProperty('shipmentDrafts');expect(record.shipmentDrafts).toHaveLength(4);
+ expect(publicRecord.anticipatedShipmentCount).toBe(3);
  expect(publicRecord.pendingSpecialOrders).toEqual([{formulaKey:'["example formula","powder",""]',units:12,cases:2,looseUnits:0,unitsPerCase:6}]);
  expect(JSON.stringify(publicRecord.pendingSpecialOrders)).not.toContain('Second Distributor');
  expect(staffShipmentRows(record as any)[0]!.eta).toBe('2026-11-06');expect(shipmentHasUnsentChanges(record.shipmentDrafts[0]!,row)).toBe(true);

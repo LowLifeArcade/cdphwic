@@ -35,6 +35,8 @@ export async function updateSubmittedRequest(
     pendingDrafts?: RequestRecord['shipments'],
     quantityTracking = true,
 ): Promise<RequestRecord> {
+    updates = { ...updates };
+    delete updates.anticipatedShipmentCount;
     if (updates.formulaAuthorizations !== undefined) {
         const authorizationError = validateFormulaAuthorizations(updates.formulaAuthorizations).at(0);
         if (authorizationError) {

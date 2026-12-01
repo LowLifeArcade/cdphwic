@@ -28,7 +28,8 @@ export function shipmentListSummary(request:Partial<RequestRecord>,today:string)
     const pending=rows.filter(row=>!shipmentFinished(request,row));
     const replaced=rows.filter(row=>row.replacedAt && !shipmentReceived(request,row)).length;
     const nextEta=pending.filter(row=>shipmentDispatched(request,row)).map(row=>row.eta).filter(Boolean).sort()[0] ?? '';
-    return {total:rows.length,received,replaced,awaiting:pending.length,nextEta,overdue:!!nextEta && nextEta<today};
+    const total=Math.max(rows.length,request.anticipatedShipmentCount??0);
+    return {total,received,replaced,awaiting:Math.max(pending.length,total-received-replaced),nextEta,overdue:!!nextEta && nextEta<today};
 }
 export function applyShipmentCaseCommand(request:RequestRecord,command:ShipmentCaseCommand,actorId:number,now=new Date().toISOString()):Partial<RequestRecord> {
     const fail=(message:string):never=>{throw Object.assign(new Error(message),{statusCode:409,statusMessage:message});};
