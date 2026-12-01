@@ -45,11 +45,11 @@ export function decorateSurplusMovements(rows:SurplusMovementHistoryRow[],canCor
 export function surplusMovementReason(value:unknown):string{
  if(typeof value!=='string'||!value)return '';
  try{
-  const details=JSON.parse(value) as {reason?:string;staff?:string;date?:string;note?:string}|null;
+  const details=JSON.parse(value) as {reason?:string;staff?:string;date?:string;note?:string;donatedTo?:string}|null;
   if(!details||typeof details!=='object'||Array.isArray(details))return value;
   if(details.reason==='Correction')return [`Correction${details.note?`: ${details.note}`:''}`,details.staff?`Corrected by ${details.staff}`:'',details.date?`Correction date ${details.date}`:''].filter(Boolean).join(' · ')||value;
   const adjustment = ['Donation','Destruction'].includes(details.reason??'');
   const dateLabel = details.reason === 'Donation' ? 'Donation date' : details.reason === 'Destruction' ? 'Destruction date' : 'Count date';
-  return [details.reason,details.staff?`${adjustment?'Recorded':'Counted'} by ${details.staff}`:'',details.date?`${dateLabel} ${formatDisplayDate(details.date)}`:''].filter(Boolean).join(' · ')||value;
+  return [details.reason,details.reason==='Donation'&&details.donatedTo?`Donated to ${details.donatedTo}`:'',details.staff?`${adjustment?'Recorded':'Counted'} by ${details.staff}`:'',details.date?`${dateLabel} ${formatDisplayDate(details.date)}`:''].filter(Boolean).join(' · ')||value;
  }catch{return value;}
 }

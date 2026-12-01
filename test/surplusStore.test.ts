@@ -56,7 +56,7 @@ describe('atomic surplus inventory', () => {
             const expiry = new Date(Date.UTC(2026, 9, 26 + daysUntilExpiry)).toISOString().slice(0, 10);
             const lot = await ensureSurplusLot(db, 10, { ...variant, formulaName: `Donation ${daysUntilExpiry}`, expirationDate: expiry });
             await executeSurplusCommand(db, actor, { kind: 'reconcile', operationId: `donation-count-${daysUntilExpiry}`, lotId: lot.id, quantity: 10, expectedVersion: 0, reason: 'Count' }, '2026-10-26');
-            const donation = { kind: 'deduct' as const, operationId: `agency-donation-${daysUntilExpiry}`, lotId: lot.id, quantity: 3, reason: 'Donation', confirmerName: 'Agency Staff', date: '2026-10-26' };
+            const donation = { kind: 'deduct' as const, operationId: `agency-donation-${daysUntilExpiry}`, lotId: lot.id, quantity: 3, reason: 'Donation', donatedTo: 'Community Clinic', confirmerName: 'Agency Staff', date: '2026-10-26' };
 
             if (allowed) {
                 await executeSurplusCommand(db, agencyActor, donation, '2026-10-26');
@@ -67,13 +67,26 @@ describe('atomic surplus inventory', () => {
             }
         }
     });
+    it('requires a destination for donations and records it in movement history', async () => {
+        const { db } = surplusDb();
+        const lot = await ensureSurplusLot(db, 10, { ...variant, formulaName: 'Donation destination', expirationDate: '2026-12-10' });
+        await executeSurplusCommand(db, actor, { kind: 'reconcile', operationId: 'donation-destination-count', lotId: lot.id, quantity: 10, expectedVersion: 0, reason: 'Count' }, '2026-10-26');
+        const donation = { kind: 'deduct' as const, lotId: lot.id, quantity: 3, reason: 'Donation', confirmerName: 'Agency Staff', date: '2026-10-26' };
+
+        await expect(executeSurplusCommand(db, agencyActor, { ...donation, operationId: 'donation-missing-destination' }, '2026-10-26')).rejects.toThrow('Enter where the formula was donated.');
+        expect(await db.prepare('SELECT on_hand FROM surplus_lots WHERE id=?').bind(lot.id).first('on_hand')).toBe(10);
+
+        await executeSurplusCommand(db, agencyActor, { ...donation, operationId: 'donation-with-destination', donatedTo: 'Community Clinic' }, '2026-10-26');
+        const movement = await db.prepare('SELECT reason FROM surplus_movements WHERE operation_id=?').bind('donation-with-destination').first<{ reason: string }>();
+        expect(JSON.parse(movement!.reason)).toMatchObject({ reason: 'Donation', donatedTo: 'Community Clinic' });
+    });
     it('prevents agency adjustments to another agency lot and quantities beyond available units', async () => {
         const { db } = surplusDb();
         const ownLot = await ensureSurplusLot(db, 10, { ...variant, formulaName: 'Own donation lot', expirationDate: '2026-11-25' });
         const foreignLot = await ensureSurplusLot(db, 11, { ...variant, formulaName: 'Foreign donation lot', expirationDate: '2026-11-25' });
         await executeSurplusCommand(db, actor, { kind: 'reconcile', operationId: 'own-donation-stock', lotId: ownLot.id, quantity: 3, expectedVersion: 0, reason: 'Count' }, '2026-10-26');
         await executeSurplusCommand(db, actor, { kind: 'reconcile', operationId: 'foreign-donation-stock', lotId: foreignLot.id, quantity: 3, expectedVersion: 0, reason: 'Count' }, '2026-10-26');
-        const donation = { kind: 'deduct' as const, lotId: ownLot.id, quantity: 4, reason: 'Donation', confirmerName: 'Agency Staff', date: '2026-10-26' };
+        const donation = { kind: 'deduct' as const, lotId: ownLot.id, quantity: 4, reason: 'Donation', donatedTo: 'Community Clinic', confirmerName: 'Agency Staff', date: '2026-10-26' };
 
         await expect(executeSurplusCommand(db, agencyActor, { ...donation, operationId: 'agency-donation-over-balance' }, '2026-10-26')).rejects.toThrow();
         await expect(executeSurplusCommand(db, agencyActor, { ...donation, operationId: 'agency-donation-foreign-lot', lotId: foreignLot.id, quantity: 1 }, '2026-10-26')).rejects.toThrow();
@@ -323,7 +336,7 @@ describe('agency surplus entry corrections', () => {
         const { db } = surplusDb();
         const lot = await ensureSurplusLot(db, 10, { ...variant, formulaName: 'Donation correction', expirationDate: '2026-12-15' });
         await executeSurplusCommand(db, agencyActor, { kind: 'reconcile', operationId: 'donation-correction-count', lotId: lot.id, quantity: 10, expectedVersion: 0, reason: 'Opening count',confirmerName:'Agency Staff',date:'2026-10-26' }, '2026-10-26');
-        await executeSurplusCommand(db, agencyActor, { kind: 'deduct', operationId: 'donation-to-correct', lotId: lot.id, quantity: 3, reason: 'Donation',confirmerName:'Agency Staff',date:'2026-10-26' }, '2026-10-26');
+        await executeSurplusCommand(db, agencyActor, { kind: 'deduct', operationId: 'donation-to-correct', lotId: lot.id, quantity: 3, reason: 'Donation',donatedTo:'Community Clinic',confirmerName:'Agency Staff',date:'2026-10-26' }, '2026-10-26');
         const originalId = await movementId(db, 'donation-to-correct');
 
         await executeSurplusCommand(db, agencyActor, {

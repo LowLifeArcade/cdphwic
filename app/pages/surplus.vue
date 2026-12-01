@@ -197,7 +197,7 @@ const archivedTransfers=computed(()=>transferRows.value.filter(t=>t.status==='ca
 const completedTransfers=computed(()=>transferRows.value.filter(t=>t.status==='received'&&(data.value?.user.memberType!=='agency'||t.source_agency_id===data.value?.user.agencyId||t.destination_agency_id===data.value?.user.agencyId)));
 const operationId = ref('');
 const modal = ref('');
-const modalTitles:Record<string,string>={'edit-inventory':'Edit Inventory', 'assign-clinic':'Assign Clinic',new:'Record Surplus',review:'Review Reported Count',forecast:'Anticipated Surplus',confirm:'Confirm Actual Usable, Uncommitted Surplus',donate:'Record Formula Donation',destroy:'Record Verified Destruction','correct-entry':'Correct Inventory Entry','correct-expiry':'Correct Verified Expiration Date',reconcile:'Update Physical Count',deduct:'Update Count','use-request':'Use in Request',cancel:'Cancel Reservation',history:'Inventory History'};
+const modalTitles:Record<string,string>={'edit-inventory':'Edit Inventory', 'assign-clinic':'Assign Clinic',new:'Record Surplus',review:'Review Reported Count',forecast:'Anticipated Surplus',confirm:'Confirm Actual Usable, Uncommitted Surplus',donate:'Record Donation',destroy:'Record Verified Destruction','correct-entry':'Correct Inventory Entry','correct-expiry':'Correct Verified Expiration Date',reconcile:'Update Physical Count',deduct:'Update Count','use-request':'Use in Request',cancel:'Cancel Reservation',history:'Inventory History'};
 const modalTitle=computed(()=>modal.value==='assign-clinic'&&selected.value?.clinicId?'Update Clinic':modalTitles[modal.value]??'');
 const selected = ref<SurplusLot>();
 const report = ref<any>();
@@ -211,6 +211,7 @@ const input = reactive({
     reason: '',
     otherReason: '',
     requestRef: String(route.query.request ?? ''),
+    donatedTo: '',
     destinationAgencyId: 0,
     confirmerName: '',
     date: localDate(),
@@ -248,6 +249,7 @@ function start(kind: string, lot?: SurplusLot, item?: any) {
         reason: '',
         otherReason: '',
         requestRef: String(route.query.request ?? ''),
+        donatedTo: '',
         destinationAgencyId: 0,
         confirmerName: '',
         date: localDate(),
@@ -469,6 +471,7 @@ async function submit() {
                 quantity: Number(input.quantity),
                 reason: modal.value === 'destroy' ? 'Destruction' : modal.value === 'deduct' && input.reason === 'Other' ? `Other: ${input.otherReason.trim()}` : input.reason,
                 requestRef: input.requestRef,
+                donatedTo: input.donatedTo,
                 confirmerName: input.confirmerName,
                 date: input.date,
                 expirationDate: input.expirationDate,
@@ -689,7 +692,7 @@ async function upload(kind: string, event: Event) {
                 <div>Total <strong>{{ lot.onHand + lot.expiredUnits }}</strong></div>
                 <div>Reserved <strong>{{ lot.reserved }}</strong></div>
                 <div class="inventory-archive-actions">
-                    <button v-if="!reviewer && section.title==='Donation' && availableUnits(lot)>0" class="button button-secondary" type="button" @click="start('donate',lot)">Record Donation</button>
+                    <button v-if="section.title==='Donation' && availableUnits(lot)>0" class="button button-secondary" type="button" @click="start('donate',lot)">Record Donation</button>
                     <button class="text-button" type="button" @click="start('edit-inventory',lot)">Edit</button>
                 </div>
             </article>
@@ -841,7 +844,7 @@ async function upload(kind: string, event: Event) {
                     <button v-if="reviewer && selected && !selected.reserved" class="button" type="button" @click="start('assign-clinic',selected)">{{selected.clinicId?'Update Clinic':'Assign Clinic'}}</button>
                     <button v-if="reviewer && selected && availableUnits(selected)>0" class="button" type="button" @click="start('deduct',selected)">Update Count</button>
                     <button v-if="reviewer" class="button" type="button" @click="start('correct-expiry',selected)">Correct Expiration</button>
-                    <button v-if="!reviewer && selected && availableUnits(selected)>0 && daysRemaining(selected.expirationDate,localDate())>=45 && daysRemaining(selected.expirationDate,localDate())<=60" class="button" type="button" @click="start('donate',selected)">Record Donation</button>
+                    <button v-if="selected && lotDisposition(selected)==='donation' && availableUnits(selected)>0" class="button" type="button" @click="start('donate',selected)">Record Donation</button>
                     <button v-if="selected && lotDisposition(selected)==='destruction' && (selected.expiredUnits>0 || availableUnits(selected)>0)" class="button" type="button" @click="start('destroy',selected)">Record Destruction</button>
                     <div class="dialog-actions"><button class="button" type="button" @click="modal=''">Close</button></div>
                 </div>
@@ -985,10 +988,11 @@ async function upload(kind: string, event: Event) {
                     <label v-if="modal === 'deduct'">Reason<select v-model="input.reason" required><option value="">Select a reason</option><option value="Miscount">Miscount</option><option value="Missing">Missing</option><option value="Other">Other</option></select></label>
                     <label v-if="modal==='deduct'&&input.reason==='Other'">Other Reason<input v-model="input.otherReason" required /></label>
                     <label v-if="modal === 'forecast' || (reviewer && modal === 'destroy')"
-                        >Request / reference<input
+                        >Notes<input
                             v-model="input.requestRef"
                             :required="modal !== 'forecast'" /></label
                     >
+                    <label v-if="modal==='donate'"><span>Where donated to<span class="required-marker" aria-hidden="true"> *</span></span><input v-model="input.donatedTo" maxlength="200" :required="modal==='donate'" /></label>
                     <template v-if="['confirm', 'destroy', 'donate'].includes(modal)||modal==='new'"
                         ><label
                             ><span>{{ modal === 'donate' ? 'Staff Name Attesting to Donation' : 'Staff Name' }}<span v-if="modal==='new'" class="required-marker" aria-hidden="true"> *</span></span><input
