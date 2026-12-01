@@ -4,7 +4,7 @@
 
 **Goal:** Let staff find requests by participant name in the selected request status tab.
 
-**Architecture:** Extend the shared request-list filter helper with a participant-name query and pass the query from a labeled input in `RequestList.vue`. Keep tab counts and current sorting unchanged.
+**Architecture:** Extend the shared request-list filter helper with a participant-name query and pass the submitted query from a labeled search form in `RequestList.vue`. Keep tab counts and current sorting unchanged.
 
 **Tech Stack:** Nuxt 4, Vue 3, TypeScript, Vitest.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Search only the currently selected Active, Completed, or All tab.
-- Matching is case-insensitive and composes with delivery and tag filters.
+- Matching is case-insensitive, submitted with Enter or the Search button, and composes with delivery and tag filters.
 - Keep status tab counts independent of the search.
 - Do not change request loading, authorization, or shared topbar search.
 
@@ -47,10 +47,10 @@
 - Test: `test/requestOperationsUi.test.ts`
 
 **Interfaces:**
-- Add a local `participantQuery` ref and pass it as the fifth argument to `filterAndSortRequests` after selecting the active status section.
+- Add `participantSearchDraft` and `participantQuery` refs plus `submitParticipantSearch()`; pass the submitted query as the fifth argument to `filterAndSortRequests` after selecting the active status section.
 
 - [ ] **Step 1: Add a focused UI contract assertion** that the request list exposes a participant-name search input.
 - [ ] **Step 2: Run** `npx vitest run test/requestOperationsUi.test.ts` and confirm the assertion fails.
-- [ ] **Step 3: Add** a labeled search input with placeholder “Search participant name” to the existing request list controls.
+- [ ] **Step 3: Add** a labeled search form with a “Search” submit button and placeholder “Search participant name” to the existing request list controls; Enter submits the form.
 - [ ] **Step 4: Run** `npx vitest run test/requestOperationsUi.test.ts test/requestListSections.test.ts` and confirm both suites pass.
 

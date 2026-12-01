@@ -57,7 +57,9 @@ function changeSection(value: RequestListSection) { section.value = value; selec
 const deliveryFilter = ref<DeliveryFilter>('all');
 const tagFilter = ref<RequestTagFilter>('all');
 const sortBy = ref<RequestListSort>('submitted');
+const participantSearchDraft = ref('');
 const participantQuery = ref('');
+function submitParticipantSearch() { participantQuery.value=participantSearchDraft.value; }
 const visibleRequests = computed(()=>filterAndSortRequests(sectionRequests.value,deliveryFilter.value,tagFilter.value,sortBy.value,participantQuery.value));
 watch(identity,()=>{selected.value=null;});
 const selectedIndex = computed(() => visibleRequests.value.findIndex((request) => request.id === selected.value?.id));
@@ -104,7 +106,11 @@ watch([()=>route.query.request,()=>props.requests],async([id],[previousId])=>{co
     </div>
     <div id="request-list-panel" role="tabpanel" :aria-labelledby="`request-tab-${section}`">
     <div class="filter-bar request-list-controls">
-        <label>Participant<input v-model="participantQuery" class="filter-select participant-name-search" type="search" aria-label="Search participant name" placeholder="Search participant name" /></label>
+        <form class="participant-search-form" @submit.prevent="submitParticipantSearch">
+            <label for="participant-name-search">Participant</label>
+            <input id="participant-name-search" v-model="participantSearchDraft" class="filter-select participant-name-search" type="search" aria-label="Search participant name" placeholder="Search participant name" />
+            <button class="button button-secondary" type="submit">Search</button>
+        </form>
         <label>Delivery<select v-model="deliveryFilter" class="filter-select"><option value="all">All deliveries</option><option value="awaiting">Awaiting Receipt</option><option value="partial">Partially Received</option><option value="received">Fully Received</option><option value="issue">Shipment Issue</option></select></label>
         <label>Tags<select v-model="tagFilter" class="filter-select"><option value="all">All tags</option><option value="new">New</option><option value="extension">Extension</option><option value="approved">Approved</option><option value="special">Special Order</option></select></label>
         <label>Sort by<select v-model="sortBy" class="filter-select"><option value="submitted">Submitted Date (newest first)</option><option value="eta">ETA (earliest first)</option><option value="participant">Participant Name (A–Z)</option></select></label>
@@ -205,7 +211,8 @@ watch([()=>route.query.request,()=>props.requests],async([id],[previousId])=>{co
 .request-section-tabs button:focus-visible {outline:2px solid currentColor;outline-offset:3px;}
 .request-list-controls {margin-bottom:16px;gap:12px;}
 .request-list-controls label {display:flex;align-items:center;gap:8px;}
-.participant-name-search {min-width:200px;}
+.participant-search-form {display:flex;align-items:center;gap:8px;}
+.participant-name-search {min-width:200px;margin-bottom:0;}
 .shipment-eta-cell small {white-space:normal;overflow:visible;text-overflow:clip;}
 .eta-overdue {color:var(--danger-text);}
 .shipping-issue-tag {color:#FFFFFF;background:#AE5018;border-color:#AE5018;}

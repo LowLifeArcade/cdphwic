@@ -12,10 +12,13 @@ const transferAllocation = readFileSync(new URL('../app/components/RequestTransf
 const moreInfoDocuments = readFileSync(new URL('../app/components/RequestMoreInfoDocuments.vue', import.meta.url), 'utf8');
 
 describe('request operations UI', () => {
-    it('exposes participant-name search in the request list controls', () => {
-        expect(list).toContain('v-model="participantQuery"');
+    it('submits the participant-name search on Enter or button activation', () => {
+        expect(list).toContain('@submit.prevent="submitParticipantSearch"');
+        expect(list).toContain('v-model="participantSearchDraft"');
         expect(list).toContain('placeholder="Search participant name"');
         expect(list).toContain('aria-label="Search participant name"');
+        expect(list).toContain('type="submit"');
+        expect(list).toContain('participantQuery.value=participantSearchDraft.value');
     });
     it('lets agencies attach files to replies and access the complete request PDF from the header',()=>{
         expect(drawer).toContain('<RequestMoreInfoDocuments :request="request" />');

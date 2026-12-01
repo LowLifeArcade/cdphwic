@@ -2,11 +2,11 @@
 
 ## Intent
 
-Let staff find requests by participant name on the Requests page. Matching is case-insensitive and updates as the user types.
+Let staff find requests by participant name on the Requests page. Staff submit the search with Enter or the Search button; matching is case-insensitive.
 
 ## Goals and non-goals
 
-- Search participant names in the currently selected Active, Completed, or All tab.
+- Search participant names in the currently selected Active, Completed, or All tab when Enter or the Search button is activated.
 - Compose the search with the existing delivery and tag filters, preserving the current sort.
 - Keep status tab counts based on all requests, independent of the search.
 - Do not change request loading, authorization, or the shared topbar search.
@@ -19,4 +19,4 @@ Let staff find requests by participant name on the Requests page. Matching is ca
 
 ## Constraints and builder choices
 
-Reuse `shared/requestListFilters.ts` for the browser-free filtering rule and its focused tests. Add a labeled search input to the controls in `app/components/RequestList.vue`. The builder may choose concise placeholder text and keep the existing layout responsive.
+Reuse `shared/requestListFilters.ts` for the browser-free filtering rule and its focused tests. Add a labeled search form with Enter submission and a Search button to the controls in `app/components/RequestList.vue`. Keep the existing layout responsive.
