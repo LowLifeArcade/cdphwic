@@ -115,6 +115,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('<span>Package Size <span class="required-marker" aria-hidden="true">*</span></span>');
   expect(page).toContain('class="required-marker" aria-hidden="true"> *</span></span><input');
   expect(page).toContain('Physical Count Date');
+  expect(page).toContain("'Physical Count Date'\n                            }}<span v-if=\"modal==='new'\" class=\"required-marker\" aria-hidden=\"true\"> *</span></span><input");
  });
 
  it('asks users to confirm expired dates before saving a physical count',()=>{

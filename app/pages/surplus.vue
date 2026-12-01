@@ -995,8 +995,8 @@ async function upload(kind: string, event: Event) {
                                 v-model="input.confirmerName"
                                 required /></label
                         ><label
-                            >{{ modal === 'destroy' ? 'Verified Destruction Date' : modal === 'donate' ? 'Donation Date' : 'Physical Count Date'
-                            }}<span v-if="modal==='new'" class="required-marker" aria-hidden="true"> *</span><input
+                            ><span>{{ modal === 'destroy' ? 'Verified Destruction Date' : modal === 'donate' ? 'Donation Date' : 'Physical Count Date'
+                            }}<span v-if="modal==='new'" class="required-marker" aria-hidden="true"> *</span></span><input
                                 v-model="input.date"
                                 type="date"
                                 :max="localDate()"
