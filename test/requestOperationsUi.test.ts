@@ -27,10 +27,14 @@ describe('request operations UI', () => {
         expect(drawer).toContain('moreInfoExpanded.value=true');
     });
     it('does not revalidate formula order types when saving issuance before reserving a transfer', () => {
-        const saveStaffFields=drawer.slice(drawer.indexOf('async function saveStaffFields()'),drawer.indexOf('async function changeFormulaOrder('));
+        const saveStaffFields=drawer.slice(drawer.indexOf('async function saveStaffFields('),drawer.indexOf('async function changeFormulaOrder('));
         expect(saveStaffFields).not.toContain('formulaOrders:');
-        expect(saveStaffFields).toContain("if (!draft.nextSteps?.trim())");
+        expect(saveStaffFields).toContain("if (requireNextSteps && !draft.nextSteps?.trim())");
         expect(saveStaffFields).toContain("error.value = 'Next Steps is required.'");
+        expect(drawer).toContain('async function saveStaffFields(requireNextSteps=true)');
+        expect(drawer).toContain('@click="saveStaffFields(false)"');
+        expect(drawer).toContain('await saveStaffFields(false)');
+        expect(saveStaffFields).toContain('...(requireNextSteps?{nextSteps:draft.nextSteps}:{})');
     });
     it('shows request type and submitted date while keeping identifiers in the drawer', () => {
         expect(list).toContain('request.requestKind');
