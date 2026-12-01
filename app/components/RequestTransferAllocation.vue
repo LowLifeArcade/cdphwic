@@ -3,10 +3,11 @@ import {unitLabel} from '~/../shared/quantityLabels';
 import type {SurplusLot} from '~/../shared/surplus';
 import type {RequestShipment} from '~/../shared/requestShipments';
 import {formatDisplayDate} from '~/../shared/requestPresentation';
-const props=defineProps<{lots:SurplusLot[];selections:Array<{row:RequestShipment;index:number}>;agencies:Array<{id:number;name:string}>;busy:boolean;loaded:boolean;loadError:boolean;message?:string;compact?:boolean}>();
+const props=defineProps<{lots:SurplusLot[];sourceLots?:SurplusLot[];selections:Array<{row:RequestShipment;index:number}>;agencies:Array<{id:number;name:string}>;busy:boolean;loaded:boolean;loadError:boolean;message?:string;compact?:boolean}>();
 const emit=defineEmits<{select:[lot:SurplusLot,units:number];reserve:[index:number];remove:[index:number];clear:[index:number];refresh:[]}>();
 function agency(id?:number){return props.agencies.find(item=>item.id===id)?.name||`Agency ${id??'—'}`;}
 function selection(lot:SurplusLot){return props.selections.find(item=>item.row.sourceLotId===lot.id&&!item.row.transferId);}
+function expirationDate(item:{row:RequestShipment}){const date=props.sourceLots?.find(lot=>lot.id===item.row.sourceLotId)?.expirationDate;return date?`Exp ${formatDisplayDate(date)}`:undefined;}
 </script>
 <template>
     <section class="transfer-allocation" :class="{'transfer-allocation-compact':compact}" aria-label="Other Agency Transfer">
@@ -28,7 +29,7 @@ function selection(lot:SurplusLot){return props.selections.find(item=>item.row.s
         <div v-if="selections.length" class="selected-transfers">
             <h5>Allocated Transfers</h5>
             <div v-for="item in selections" :key="item.row.transferId||item.row.sourceLotId||item.index" class="allocated-transfer">
-                <div><strong>{{item.row.sourceAgencyName||agency(item.row.sourceAgencyId)}}</strong><small>{{item.row.sourceClinicName||'Clinic not specified'}}</small><small v-if="item.row.transferId" class="transfer-reserved-quantity"><strong>{{item.row.unitsToTransfer??0}} {{unitLabel(item.row.unitsToTransfer??0)}} reserved</strong> — See Shipping for status</small><small v-else>{{item.row.unitsToTransfer??0}} {{unitLabel(item.row.unitsToTransfer??0)}} · Selected — not reserved</small></div>
+                <div><strong>{{item.row.sourceAgencyName||agency(item.row.sourceAgencyId)}}</strong><small>{{item.row.sourceClinicName||'Clinic not specified'}}</small><small v-if="expirationDate(item)">{{expirationDate(item)}}</small><small v-if="item.row.transferId" class="transfer-reserved-quantity"><strong>{{item.row.unitsToTransfer??0}} {{unitLabel(item.row.unitsToTransfer??0)}} reserved</strong> — See Shipping for status</small><small v-else>{{item.row.unitsToTransfer??0}} {{unitLabel(item.row.unitsToTransfer??0)}} · Selected — not reserved</small></div>
                 <template v-if="!item.row.transferId || item.row.transferStatus==='reserved'"><button type="button" class="text-button" :disabled="busy" @click="item.row.transferId?emit('clear',item.index):emit('remove',item.index)">Clear</button></template>
             </div>
         </div>
@@ -48,7 +49,7 @@ function selection(lot:SurplusLot){return props.selections.find(item=>item.row.s
 .transfer-lot>div,.allocated-transfer>div {flex:1 1 190px;}
 .transfer-lot > .transfer-lot-actions {display:grid;gap:7px;justify-items:end;width:140px;margin-left:auto;}
 .transfer-lot .surplus-lot-info {display:grid;gap:3px;}
-.surplus-lot-info > strong {font-size:14px;line-height:1.4;}
+.transfer-lot .surplus-lot-info > strong,.allocated-transfer > div > strong {font-size:14px;line-height:1.4;}
 .surplus-lot-info small {display:block;color:var(--muted);font-size:13px;line-height:1.4;margin:0;}
 .surplus-lot-info > span {font-size:14px;line-height:1.4;font-weight:600;}
 .allocated-transfer small {display:block;margin:3px 0;color:var(--muted);font-size:13px;line-height:1.4;}

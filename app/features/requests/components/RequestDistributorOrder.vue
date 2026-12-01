@@ -3,6 +3,7 @@ import type { RequestRecord } from '#shared/domain';
 import type { DistributorProfile } from '#shared/distributors';
 import type { FormulaAuthorization } from '#shared/formulaAuthorizations';
 import type { FulfillmentType } from '#shared/fulfillmentAllocations';
+import { isMcKessonDistributorName } from '#shared/distributors';
 import { unitLabel } from '#shared/quantityLabels';
 import { remainingSupplyOrder, supplyPlanWithDistributorPreview } from '#shared/issuanceSupply';
 import { validUnitSize } from '#shared/shipmentQuantities';
@@ -26,6 +27,7 @@ const cases = ref<number | ''>('');
 const caseLimitMessage = ref('');
 const fulfillmentType = ref<FulfillmentType | ''>('');
 const distributor = computed(() => props.distributors.find(item => item.id === distributorId.value));
+const specialDistributorSelected = computed(() => !!distributor.value && !isMcKessonDistributorName(distributor.value.name));
 const plan = computed(() => remainingSupplyOrder(props.request, props.authorization, props.unitsPerCase, props.publishedShipments));
 const recommendedCases = computed(() => plan.value.stillToPlan !== undefined && validUnitSize(props.unitsPerCase)
     ? Math.ceil(plan.value.stillToPlan / props.unitsPerCase!) : undefined);
@@ -103,6 +105,7 @@ watch(maxQuantityReached, reached => {
                         <option value="" disabled>{{ distributorStatus === 'pending' || distributorStatus === 'idle' ? 'Loading Distributors…' : 'Select Distributor' }}</option>
                         <option v-for="distributor in distributors" :key="distributor.id" :value="distributor.id">{{ distributor.name }}</option>
                     </select>
+                    <small v-if="specialDistributorSelected" class="special-order-indicator">Special Order</small>
                 </label>
                 <label v-if="splitOrders" class="field-label">Fulfillment Type
                     <select v-model="fulfillmentType" class="form-input" :disabled="busy">
@@ -126,7 +129,7 @@ watch(maxQuantityReached, reached => {
         </template>
         <div v-if="plannedOrders.length" class="planned-orders" aria-label="Planned distributor orders">
             <div v-for="order in plannedOrders" :key="order.index" class="planned-order">
-                <span>{{order.distributor}} · {{order.cases}} {{order.cases===1?'case':'cases'}}</span>
+                <span>{{order.distributor}} · {{order.cases}} {{order.cases===1?'case':'cases'}}<small v-if="!isMcKessonDistributorName(order.distributor)" class="special-order-indicator">Special Order</small></span>
                 <button class="text-button" type="button" :disabled="busy" @click="emit('clearOrder',order.index)">Clear</button>
             </div>
         </div>
@@ -147,4 +150,5 @@ watch(maxQuantityReached, reached => {
 .order-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin:4px 0 10px;}
 .planned-orders {display:grid;margin:0 0 10px;}
 .planned-order {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:.9rem;}
+.special-order-indicator {display:inline-block;margin-left:6px;padding:2px 6px;border-radius:999px;background:light-dark(#fff0d8,#493214);color:light-dark(#8a4200,#ffc789);font-size:.75rem;font-weight:700;line-height:1.3;}
 </style>

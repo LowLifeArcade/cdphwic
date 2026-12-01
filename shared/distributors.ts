@@ -2,6 +2,7 @@ import type {RequestShipment} from './requestShipments';
 export interface DistributorPolicy {labelsRequired:boolean;imagesRequired:boolean;replacementBasis:'units'|'cases';instructions:string}
 export interface DistributorProfile extends DistributorPolicy {id:string;name:string;revision:number}
 export interface DistributorSnapshot extends DistributorPolicy {distributorId:string;distributorName:string;revision:number}
+export function isMcKessonDistributorName(name:string|undefined):boolean {return /^mckesson(?:\b|$)/i.test(name?.trim()??'');}
 export function validateDistributor(input:Partial<DistributorProfile>):string {
  if(typeof input.name!=='string'||!input.name.trim()||input.name.length>200)return 'Enter a distributor name (200 characters or fewer).';
  if(typeof input.labelsRequired!=='boolean'||typeof input.imagesRequired!=='boolean'||!['units','cases'].includes(input.replacementBasis??'')||typeof input.instructions!=='string'||input.instructions.length>4000)return 'Choose label/image requirements, replacement basis, and instructions of 4,000 characters or fewer.';

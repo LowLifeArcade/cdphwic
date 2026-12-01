@@ -10,7 +10,7 @@ it('lists each source by name with distributor units and cases',()=>{
   {label:'Transfer from Mendocino',units:3},
   {label:'Transfer from Lake',units:1},
   {label:'Shipped from McKesson',units:12,cases:3,unitsPerCase:4},
-  {label:'Shipped from Second Distributor',units:4,cases:1},
+  {label:'Shipped from Second Distributor · Special Order',units:4,cases:1,specialOrder:true},
   {label:'Expected Surplus',units:4},
  ]);
 });
@@ -56,4 +56,9 @@ it('distinguishes ETA publication, a recorded order date, and actual dispatch',(
  expect(issuanceSupplySources({...formula,dateOrdered:'2026-11-17',shipments:[shipment]},authorization).rows[1]?.label).toBe('Ordered from McKesson');
  expect(issuanceSupplySources({...formula,shipments:[{...shipment,dispatched:true}]},authorization).rows[1]?.label).toBe('Shipped from McKesson');
  expect(issuanceSupplySources({...formula,shipments:[{...shipment,receiptConfirmed:true}]},authorization).rows[1]?.label).toBe('Shipped from McKesson');
+});
+
+it('marks planned orders from distributors other than McKesson as Special Order',()=>{
+ const request={...formula,shipments:[{...base,shipmentSource:'distributor' as const,supplier:'Regional Distributor',casesShipped:2}]};
+ expect(issuanceSupplySources(request,authorization,true).rows[1]?.label).toBe('Planned from Regional Distributor · Special Order');
 });

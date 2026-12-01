@@ -6,6 +6,7 @@ const medical = readFileSync(new URL('../app/features/requests/components/Reques
 const authorization = readFileSync(new URL('../app/features/requests/components/RequestAuthorizationFields.vue', import.meta.url), 'utf8');
 const distributorOrder = readFileSync(new URL('../app/features/requests/components/RequestDistributorOrder.vue', import.meta.url), 'utf8');
 const supplyPlan = readFileSync(new URL('../app/components/RequestSupplyPlan.vue', import.meta.url), 'utf8');
+const issuanceSummary = readFileSync(new URL('../app/components/RequestIssuanceSummary.vue', import.meta.url), 'utf8');
 const drawer = readFileSync(new URL('../app/components/RequestDetailDrawer.vue', import.meta.url), 'utf8');
 const transferAllocation = readFileSync(new URL('../app/components/RequestTransferAllocation.vue', import.meta.url), 'utf8');
 
@@ -33,6 +34,19 @@ describe('request operations UI', () => {
     it('shows Local Agencies the special-order delivery notice when any formula is special order', () => {
         expect(drawer).toContain("identity==='agency' && hasSpecialOrder(request)");
         expect(drawer).toContain('Product will take up to 3+ weeks for delivery.');
+    });
+
+    it('labels reserved local agency inventory as On Hand in the read-only view', () => {
+        expect(issuanceSummary).toContain('On Hand: {{assigned(authorization)}}');
+        expect(issuanceSummary).toContain('Issue what is on hand in the earliest benefit months first; distributor or transfer stock covers later months.');
+        expect(issuanceSummary).not.toContain('Local Agency surplus:');
+        expect(issuanceSummary).toContain('Pending: {{supplies[index]!.pending}} {{unitLabel(supplies[index]!.pending)}}');
+        expect(issuanceSummary).toContain('.supply-breakdown .pending-supply {color:var(--blue-accent);font-weight:600;}');
+        expect(issuanceSummary).toContain('props.request.shipmentDrafts??props.request.shipments');
+        expect(issuanceSummary).toContain("source.pending&&source.kind==='distributor'&&source.specialOrder");
+        expect(issuanceSummary).toContain("label:'Special Order'");
+        expect(issuanceSummary).toContain('Special Orders can take 3+ weeks to arrive. ETA will appear when sent.');
+        expect(issuanceSummary).not.toContain('Still to supply:');
     });
 
     it('lets Local Agencies reply while keeping issue resolution with CDPH/WIC', () => {
@@ -154,6 +168,9 @@ describe('request operations UI', () => {
         expect(transferAllocation).toContain('Transfer<br />Units');
         expect(transferAllocation).toContain('Reserve Stock asks the sending agency to confirm product, count, and labels needed.');
         expect(transferAllocation).toContain('<small v-if="item.row.transferId" class="transfer-reserved-quantity"><strong>{{item.row.unitsToTransfer??0}} {{unitLabel(item.row.unitsToTransfer??0)}} reserved</strong> — See Shipping for status</small>');
+        expect(transferAllocation).toContain('<small v-if="expirationDate(item)">{{expirationDate(item)}}</small>');
+        expect(drawer).toContain(':source-lots="transferStock?.lots??[]"');
+        expect(transferAllocation).toContain('.transfer-lot .surplus-lot-info > strong,.allocated-transfer > div > strong {font-size:14px;line-height:1.4;}');
         expect(transferAllocation).toContain('.allocated-transfer .transfer-reserved-quantity {color:var(--blue-accent);font-size:.875rem;line-height:1.5;}');
         expect(drawer).toContain('@clear="clearIssuanceTransfer"');
         expect(transferAllocation).toContain('>Clear</button>');
@@ -187,6 +204,8 @@ describe('request operations UI', () => {
         expect(distributorOrder).not.toContain('<dt>Recommended Cases</dt>');
         expect(distributorOrder).not.toContain('Extra Units from Recommended Cases');
         expect(distributorOrder).toContain('Cases to Plan');
+        expect(distributorOrder).toContain('specialDistributorSelected');
+        expect(distributorOrder).toContain('class="special-order-indicator">Special Order</small>');
         expect(distributorOrder).toContain(':max="recommendedCases"');
         expect(distributorOrder).toContain('Number(cases.value) <= recommendedCases.value');
         expect(distributorOrder).toContain('@input="setCases(($event.target as HTMLInputElement).value)"');

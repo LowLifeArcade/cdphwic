@@ -3,6 +3,7 @@ import type {FormulaAuthorization} from './formulaAuthorizations';
 import {resolveShipmentFormula,shipmentFormulaKey} from './shipmentFormulas';
 import {shipmentHasUnsentChanges} from './shipmentPublishing';
 import {validUnitSize} from './shipmentQuantities';
+import {isMcKessonDistributorName} from './distributors';
 
 function supplyFormulaKey(authorization: FormulaAuthorization) {
     return shipmentFormulaKey({
@@ -60,6 +61,7 @@ export function issuanceSupplyPlan(request:Partial<RequestRecord>,authorization:
 export interface SupplySourceRow {
  key:string;kind:'on-hand'|'transfer'|'distributor'|'surplus';label:string;units:number|undefined;
  cases?:number;looseUnits?:number;unitsPerCase?:number;pending?:boolean;draftUpdate?:boolean;stage?:'planned'|'eta-sent'|'ordered'|'shipped';
+ specialOrder?:boolean;
 }
 /** Source-by-source presentation shared by staff, agencies and the Authorization PDF. */
 export function issuanceSupplySources(request:Partial<RequestRecord>,authorization:FormulaAuthorization,includeDrafts=false,publishedShipments?:RequestRecord['shipments']){
@@ -92,7 +94,9 @@ export function issuanceSupplySources(request:Partial<RequestRecord>,authorizati
   const units=row.casesShipped===0?(row.looseUnitsShipped??0):validUnitSize(size)?row.casesShipped*size+(row.looseUnitsShipped??0):undefined;
   const stage:NonNullable<SupplySourceRow['stage']>=!published?'planned':row.dispatched||row.receivedAt||row.receiptConfirmed?'shipped':request.dateOrdered?'ordered':'eta-sent';
   const prefix={planned:'Planned from',ordered:'Ordered from','eta-sent':'ETA sent for',shipped:'Shipped from'}[stage];
-  rows.push({key:`distributor-${index}${forceDraft?'-draft':''}`,kind:'distributor',label:`${prefix} ${row.supplier||'distributor not recorded'}`,units,cases:row.casesShipped,looseUnits:row.looseUnitsShipped??0,unitsPerCase:size,pending:!published,stage,draftUpdate:forceDraft&&!!baseline&&isPublished(baseline)});
+  const distributorName=row.supplier||'distributor not recorded';
+  const specialOrder=!isMcKessonDistributorName(row.supplier);
+  rows.push({key:`distributor-${index}${forceDraft?'-draft':''}`,kind:'distributor',label:`${prefix} ${distributorName}${specialOrder?' · Special Order':''}`,units,cases:row.casesShipped,looseUnits:row.looseUnitsShipped??0,unitsPerCase:size,pending:!published,stage,draftUpdate:forceDraft&&!!baseline&&isPublished(baseline),specialOrder});
   if(!published){
    const baselineSize=baseline?.unitsPerCase??authorization.unitsPerCase;
    const baselineUnits=baseline&&isPublished(baseline)&&matchesFormula(baseline)?baseline.casesShipped===0?(baseline.looseUnitsShipped??0):validUnitSize(baselineSize)?baseline.casesShipped*baselineSize+(baseline.looseUnitsShipped??0):undefined:0;

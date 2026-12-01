@@ -4,7 +4,7 @@ import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import {formatIssuanceMonth,formulaAuthorizations} from '../../shared/formulaAuthorizations';
 import {formatDisplayDate as date,formulaFormLabel} from '../../shared/requestPresentation';
 import type {AgencyMemberRecord,AgencyRecord,RequestRecord,ProductRecord} from '../../shared/domain';
-import {issuanceSupplySources,supplyCaseDetails} from '../../shared/issuanceSupply';
+import {remainingSupplyOrder,supplyPlanWithDistributorPreview,supplyCaseDetails} from '../../shared/issuanceSupply';
 import {shipmentQuantities} from '../../shared/shipmentQuantities';
 export async function createAuthorizationFormPdf(request:RequestRecord,agency?:AgencyRecord,rep?:AgencyMemberRecord,kind:'authorization'|'shipment-confirmation'='authorization',products:ProductRecord[]=[]) :Promise<Uint8Array>{
  const doc=await PDFDocument.create();const regular=await doc.embedFont(StandardFonts.Helvetica);const bold=await doc.embedFont(StandardFonts.HelveticaBold);
@@ -33,9 +33,10 @@ export async function createAuthorizationFormPdf(request:RequestRecord,agency?:A
   let digits=value.replace(/\D/g,'');if(digits.length===11&&digits.startsWith('1'))digits=digits.slice(1);
   return digits.length===10?`(${digits.slice(0,3)}) ${digits.slice(3,6)}-${digits.slice(6)}`:value;
  };
- const headerLeftX=42,headerLeftWidth=174,headerMiddleX=234,headerMiddleWidth=144,headerRightX=396,headerRightWidth=174;
+ const headerLeftX=42,headerLeftWidth=235,headerMiddleX=291,headerMiddleWidth=99,headerRightX=396,headerRightWidth=174,headerRightEdge=570;
  const participantLines=wrap(request.participantName||'—',headerLeftWidth,15);
- const formulaLines=authorizations.flatMap(authorization=>wrap(fullFormulaName(authorization),headerLeftWidth,11));
+ const formulaLines=authorizations.map(authorization=>fullFormulaName(authorization));
+ const formulaLineSize=(line:string)=>Math.min(11,headerLeftWidth*11/bold.widthOfTextAtSize(line,11));
  const insurance=request.medicalStatus==='yes'?`Medi-Cal: ${request.mediCalStatus??'Yes'}`:request.medicalStatus==='no'?'Insurance: Private Insurance':request.medicalStatus==='pending'?'Insurance: Pending':'Insurance: —';
  const middleLines=[`WIC Family ID: ${request.participantFamilyId||'—'}`,insurance,`Reviewed by: ${request.approvedByName||'—'}`].flatMap(line=>wrap(line,headerMiddleWidth,8.5));
  const shipping=request.shipping;
@@ -46,52 +47,59 @@ export async function createAuthorizationFormPdf(request:RequestRecord,agency?:A
  ensure(headerHeight+8);
  const headerTop=y;
  participantLines.forEach((line,index)=>page.drawText(line,{x:headerLeftX,y:headerTop-index*17,size:15,font:bold,color:ink}));
- formulaLines.forEach((line,index)=>page.drawText(line,{x:headerLeftX,y:headerTop-participantLines.length*17-2-index*13,size:11,font:bold,color:blue}));
+ formulaLines.forEach((line,index)=>page.drawText(line,{x:headerLeftX,y:headerTop-participantLines.length*17-2-index*13,size:formulaLineSize(line),font:bold,color:blue}));
  middleLines.forEach((line,index)=>page.drawText(line,{x:headerMiddleX,y:headerTop-index*12,size:8.5,font:regular,color:muted}));
- agencyNameLines.forEach((line,index)=>page.drawText(line,{x:headerRightX,y:headerTop-index*12,size:9,font:bold,color:blue}));
- agencyContactLines.forEach((line,index)=>page.drawText(line,{x:headerRightX,y:headerTop-agencyNameLines.length*12-index*11,size:8.5,font:regular,color:muted}));
+ agencyNameLines.forEach((line,index)=>page.drawText(line,{x:headerRightEdge-bold.widthOfTextAtSize(line,9),y:headerTop-index*12,size:9,font:bold,color:blue}));
+ agencyContactLines.forEach((line,index)=>page.drawText(line,{x:headerRightEdge-regular.widthOfTextAtSize(line,8.5),y:headerTop-agencyNameLines.length*12-index*11,size:8.5,font:regular,color:muted}));
  y=headerTop-headerHeight-5;
  section('MONTHLY FORMULA ISSUANCE');
  for(const authorization of authorizations){
   const issuances=authorization.benefitIssuances.filter(row=>row.month);
-  const supply=issuanceSupplySources(request,authorization);
+  const supplyPlan=remainingSupplyOrder(request,authorization,authorization.unitsPerCase);
+  const supply=supplyPlan.supply;
+  const projected=supplyPlanWithDistributorPreview(supplyPlan);
+  const pendingDistributorRow=!supply.plannedUnits&&supplyPlan.cases&&supplyPlan.orderUnits!==undefined
+   ?{key:'pending-distributor-order',kind:'distributor' as const,label:'Pending Distributor Order',units:supplyPlan.orderUnits,cases:supplyPlan.cases,unitsPerCase:supplyPlan.unitsPerCase,stage:'planned' as const}
+   :undefined;
+  const sourceRows=[...supply.rows.filter(row=>row.kind!=='surplus'),...(pendingDistributorRow?[pendingDistributorRow]:[]),{key:'expected-surplus',kind:'surplus' as const,label:'Expected Surplus',units:projected.surplus}];
   type PlanRow={label:string;quantity:number|undefined;rule:boolean;lines:string[];notes:string[];height:number};
-  const planRows:PlanRow[]=supply.rows.map(row=>{
+  const planRows:PlanRow[]=sourceRows.map(row=>{
    const lines=wrap(row.label,139,8.5),detail=supplyCaseDetails(row),notes=detail?wrap(detail,208,8):[];
-   return {label:row.label,quantity:row.units,rule:row.kind==='surplus',lines,notes,height:Math.max(22,lines.length*10+10)+notes.length*10};
+   return {label:row.label,quantity:row.units,rule:row.kind==='surplus',lines,notes,height:Math.max(18,lines.length*9+8)+notes.length*9};
   });
-  const notes=[supply.pending?`${supply.pending} approved ${unitLabel(supply.pending)} still ${supply.pending===1?'awaits':'await'} an order or transfer.`:'',supply.unknown?'Confirm Units Per Case to complete supply quantities.':''].filter(Boolean).flatMap(note=>wrap(note,208,8));
-  const planHeight=43+planRows.reduce((sum,row)=>sum+row.height,0)+(notes.length?notes.length*10+9:0)+8;
+  const notes=[supply.unknownPlannedUnits?'A distributor draft needs Units Per Case before its planned quantity can be calculated.':'',sourceRows.some(row=>row.kind==='transfer'&&row.pending)?'Selected transfer quantities are included above. Reserve Stock in Issuance to confirm the allocations.':'',supply.unknown?'Confirm Units Per Case to complete supply quantities.':''].filter(Boolean).flatMap(note=>wrap(note,208,8));
+  const planHeight=38+planRows.reduce((sum,row)=>sum+row.height,0)+(notes.length?notes.length*9+7:0)+6;
   const monthHeight=Math.max(35,issuances.length*35)+18;
   // Keep the complete panel and at least one month together. Long schedules continue below it.
   const headingHeight=wrap(fullFormulaName({...authorization,productName:authorization.formulaName||authorization.productName}),500,10).length*13+wrap(`Product Number: ${authorization.productCode||'—'}   |   Units Per Case: ${authorization.unitsPerCase??'—'}   |   Yield: ${authorization.yield===undefined?'—':`${authorization.yield} fl oz`}`,510,8.5).length*11+9;
   ensure(Math.max(planHeight,Math.min(monthHeight,158))+headingHeight+8);
+  const formulaBlockTop=y;
   const titleLines=wrap(fullFormulaName({...authorization,productName:authorization.formulaName||authorization.productName}),500,10);
   for(const line of titleLines){page.drawText(line,{x:46,y,size:10,font:bold,color:blue});y-=13;}
   const metadata=`Product Number: ${authorization.productCode||'—'}   |   Units Per Case: ${authorization.unitsPerCase??'—'}   |   Yield: ${authorization.yield===undefined?'—':`${authorization.yield} fl oz`}`;
   for(const line of wrap(metadata,510,8.5)){page.drawText(line,{x:46,y:y-1,size:8.5,font:regular,color:muted});y-=11;}
   y-=9;
 
-  const top=y;
+  const monthTop=y;
+  const top=formulaBlockTop;
   const panelX=338,panelWidth=232;
   page.drawRectangle({x:panelX,y:top-planHeight,width:panelWidth,height:planHeight,color:rgb(.96,.97,.99),borderColor:rgb(.82,.85,.9),borderWidth:.5});
-  page.drawText('Supply Plan',{x:panelX+10,y:top-17,size:10,font:bold,color:blue});
-  page.drawText(`${supply.total} ${unitLabel(supply.total)} Approved`,{x:panelX+10,y:top-30,size:8,font:regular,color:muted});
-  let planY=top-43;
+  page.drawText('Supply Plan',{x:panelX+10,y:top-15,size:10,font:bold,color:blue});
+  page.drawText(`${supply.total} ${unitLabel(supply.total)} Approved`,{x:panelX+10,y:top-27,size:8,font:regular,color:muted});
+  let planY=top-38;
   for(const row of planRows){
    if(row.rule)page.drawLine({start:{x:panelX+10,y:planY},end:{x:panelX+panelWidth-10,y:planY},thickness:.5,color:rgb(.72,.77,.84)});
-   const baseline=planY-13;
-   row.lines.forEach((line,index)=>page.drawText(line,{x:panelX+10,y:baseline-index*10,size:8.5,font:regular,color:ink}));
+   const baseline=planY-11;
+   row.lines.forEach((line,index)=>page.drawText(line,{x:panelX+10,y:baseline-index*9,size:8.5,font:regular,color:ink}));
    const value=row.quantity===undefined?'—':String(row.quantity);
-   page.drawText(value,{x:510-bold.widthOfTextAtSize(value,9),y:baseline,size:9,font:bold,color:ink});
-   page.drawText(unitLabel(row.quantity),{x:522,y:baseline,size:8.5,font:regular,color:muted});
-   const noteTop=planY-Math.max(22,row.lines.length*10+10);
-   row.notes.forEach((line,index)=>page.drawText(line,{x:panelX+10,y:noteTop-index*10-3,size:8,font:regular,color:muted}));
+   page.drawText(value,{x:532-bold.widthOfTextAtSize(value,9),y:baseline,size:9,font:bold,color:ink});
+   page.drawText(unitLabel(row.quantity),{x:538,y:baseline,size:8.5,font:regular,color:muted});
+   const noteTop=planY-Math.max(18,row.lines.length*9+8);
+   row.notes.forEach((line,index)=>page.drawText(line,{x:panelX+10,y:noteTop-index*9-1,size:8,font:regular,color:muted}));
    planY-=row.height;
   }
-  if(notes.length){planY-=5;for(const line of notes){page.drawText(line,{x:panelX+10,y:planY-10,size:8,font:regular,color:muted});planY-=10;}}
-  page.drawText('Monthly approved quantities',{x:54,y:top-11,size:8.5,font:regular,color:muted});
-  y=top-18;
+  if(notes.length){planY-=4;for(const line of notes){page.drawText(line,{x:panelX+10,y:planY-8,size:8,font:regular,color:muted});planY-=9;}}
+  y=monthTop;
   if(!issuances.length){page.drawText('Monthly quantities not specified',{x:54,y:y-15,size:9,font:regular,color:muted});y-=35;}
   let continued=false;
   for(const issuance of issuances){

@@ -8,7 +8,14 @@ import {formulaFormLabel} from '~/../shared/requestPresentation';
 const props=defineProps<{request:RequestRecord;products?:ProductRecord[]}>();
 const emit=defineEmits<{recordIssue:[command:{formulaIndex:number;month:string;units:number}]}>();
 const authorizations=computed(()=>formulaAuthorizations(props.request));
-const supplies=computed(()=>authorizations.value.map(row=>issuanceSupplySources(props.request,row)));
+const supplies=computed(()=>authorizations.value.map(row=>{
+    const draftRequest={...props.request,shipments:props.request.shipmentDrafts??props.request.shipments};
+    const supply=issuanceSupplySources(draftRequest,row,true,props.request.shipments);
+    return {...supply,rows:supply.rows
+        .filter(source=>!(source.pending&&source.kind==='transfer')&&!(source.pending&&source.kind==='distributor'&&!source.specialOrder))
+        .map(source=>source.pending&&source.kind==='distributor'&&source.specialOrder?{...source,label:'Special Order'}:source)};
+}));
+function hasPendingSpecialOrder(rows:ReturnType<typeof issuanceSupplySources>['rows']){return rows.some(row=>row.kind==='distributor'&&row.pending&&row.specialOrder);}
 function product(row:FormulaAuthorization){return authorizationCatalogProduct(props.products??[],row);}
 function assigned(row:FormulaAuthorization){return (row.localSurplusAllocations??[]).reduce((sum,allocation)=>sum+allocation.units,0);}
 function localIssueTarget(row:FormulaAuthorization,month:string){let remaining=assigned(row);for(const issuance of [...row.benefitIssuances].filter(item=>item.month&&item.quantity>0).sort((a,b)=>a.month.localeCompare(b.month))){const target=Math.min(issuance.quantity,remaining);remaining-=target;if(issuance.month===month)return target;}return 0;}
@@ -38,11 +45,12 @@ function earlierLocalIssuesComplete(row:FormulaAuthorization,month:string){let r
                 <p class="supply-plan-formula">{{ product(authorization)?.formulaDescription?.trim() || authorization.formulaName || authorization.productName }}</p>
                 <p class="approved-supply-total">{{supplies[index]!.total}} {{unitLabel(supplies[index]!.total)}} Approved</p>
                 <RequestSupplySources :rows="supplies[index]!.rows" />
-                <p v-if="supplies[index]!.pending" class="muted-copy">Still to supply: {{supplies[index]!.pending}} {{unitLabel(supplies[index]!.pending)}}.</p>
+                <p v-if="hasPendingSpecialOrder(supplies[index]!.rows)" class="muted-copy special-order-wait-note">Special Orders can take 3+ weeks to arrive. ETA will appear when sent.</p>
+                <p v-if="supplies[index]!.pending" class="muted-copy pending-supply">Pending: {{supplies[index]!.pending}} {{unitLabel(supplies[index]!.pending)}}</p>
                 <p v-if="supplies[index]!.unknown" class="muted-copy">Confirm Units Per Case to complete the supply quantities.</p>
             </section>
             <div v-if="assigned(authorization)>0" class="local-surplus-use">
-                <div><strong>Local Agency surplus: {{assigned(authorization)}} {{unitLabel(assigned(authorization))}} reserved</strong><p class="muted-copy">This is a one-time stock reservation. Issue it in the earliest benefit months first; distributor or transfer stock covers later months.</p></div>
+                <div><strong>On Hand: {{assigned(authorization)}} {{unitLabel(assigned(authorization))}} reserved</strong><p class="muted-copy">Issue what is on hand in the earliest benefit months first; distributor or transfer stock covers later months.</p></div>
             </div>
         </fieldset>
         <div class="section-heading"><h3 style="color:light-dark(#002595,#0077CF)">Next Steps</h3></div>
@@ -60,5 +68,7 @@ function earlierLocalIssuesComplete(row:FormulaAuthorization,month:string){let r
 .supply-breakdown {margin-top:20px;padding:16px;border:2px solid light-dark(#002595,#75baff);border-radius:10px;}
 .supply-breakdown h4 {margin:0 0 12px;font-size:1rem;}
 .supply-breakdown p {margin:8px 0;font-size:.875rem;}
+.supply-breakdown .pending-supply {color:var(--blue-accent);font-weight:600;}
+.supply-breakdown .special-order-wait-note {color:var(--blue-accent);font-weight:600;}
 .supply-breakdown .approved-supply-total {color:light-dark(#002595,#75baff);font-size:1.15rem;font-weight:700;line-height:1.35;}
 </style>
