@@ -7,6 +7,7 @@ const authorization = readFileSync(new URL('../app/features/requests/components/
 const distributorOrder = readFileSync(new URL('../app/features/requests/components/RequestDistributorOrder.vue', import.meta.url), 'utf8');
 const supplyPlan = readFileSync(new URL('../app/components/RequestSupplyPlan.vue', import.meta.url), 'utf8');
 const drawer = readFileSync(new URL('../app/components/RequestDetailDrawer.vue', import.meta.url), 'utf8');
+const transferAllocation = readFileSync(new URL('../app/components/RequestTransferAllocation.vue', import.meta.url), 'utf8');
 
 describe('request operations UI', () => {
     it('does not revalidate formula order types when saving issuance before reserving a transfer', () => {
@@ -129,6 +130,19 @@ describe('request operations UI', () => {
         expect(drawer).toContain('No matching units are available to assign from the requesting agency.');
         expect(drawer).toContain('Assign<br />Units');
         expect(drawer).toContain('On Hand</h4>');
+        expect(drawer).toContain('Select the number of units from your On Hand surplus to assign to this request. Save Issuance to apply the assignment; choose Clear and Save to release it.');
+        expect(drawer).toContain('.local-surplus-instructions {margin:4px 0 8px !important;font-size:.875rem;line-height:1.5;}');
+        expect(drawer).toContain('.local-surplus-assignment {display:grid;gap:0;margin:8px 0;padding:10px 12px;');
+        expect(drawer).toContain('.local-surplus-lot {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);');
+        expect(drawer).toContain('.local-surplus-assignment h4 {margin:0;font-size:1rem;}');
+        expect(drawer).toContain('.local-surplus-assignment > p {margin:0;font-size:.875rem;line-height:1.5;}');
+        expect(drawer).toContain('gap:7px;justify-items:end;font-size:var(--form-label-size);');
+        expect(transferAllocation).toContain('Transfer<br />Units');
+        expect(transferAllocation).toContain('gap:7px;font-size:var(--form-label-size);');
+        expect(transferAllocation).toContain('.transfer-heading h4,.selected-transfers h5 {margin:0;font-size:1rem;}');
+        expect(transferAllocation).toContain('.transfer-allocation p {margin:10px 0;font-size:.875rem;}');
+        expect(transferAllocation).toContain('.transfer-allocation-compact > .other-agency-instructions {font-size:.875rem;line-height:1.5;}');
+        expect(transferAllocation).toContain('.transfer-allocation-compact p {margin-top:4px;margin-bottom:0;}');
         expect(drawer).not.toContain('<RequestTransferAllocation v-if="otherAgencyLots(authorization).length"');
         expect(drawer).toContain(':compact="true"');
         expect(drawer).toMatch(/class="authorization-formula"[\s\S]*?<RequestAuthorizationFields[\s\S]*?<RequestTransferAllocation[\s\S]*?@reserve="reserveIssuanceTransfer"[\s\S]*?<RequestSupplyPlan[\s\S]*?<\/fieldset>\s*<div class="issuance-heading"><h3><label[^>]*>Next Steps/);
@@ -149,7 +163,7 @@ describe('request operations UI', () => {
         expect(distributorOrder).not.toContain('Extra Units from Recommended Cases');
         expect(distributorOrder).toContain('Cases to Plan');
         expect(drawer).toContain('>Clear</button>');
-        expect(drawer).toContain('choose Save at the bottom of Issuance. To release an assignment, choose Clear, then Save.');
+        expect(drawer).toContain('Save Issuance to apply the assignment; choose Clear and Save to release it.');
     });
 
     it('lets staff clear a planned distributor order from its Distributor Order panel', () => {
@@ -184,7 +198,7 @@ describe('request operations UI', () => {
 
         expect(drawer).toContain('v-if="canAccessShipping" ref="shippingSection"');
         expect(drawer).toContain('Save the issuance and supply plan before creating a shipment.');
-        expect(drawer).toContain('choose Save at the bottom of Issuance. To release an assignment, choose Clear, then Save.');
+        expect(drawer).toContain('Save Issuance to apply the assignment; choose Clear and Save to release it.');
         expect(drawer.indexOf('v-if="error" class="form-error" role="alert">{{error}}</p>')).toBeLessThan(drawer.indexOf('class="staff-save-action"'));
     });
 });

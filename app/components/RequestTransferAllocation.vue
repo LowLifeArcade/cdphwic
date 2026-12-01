@@ -11,14 +11,14 @@ function selection(lot:SurplusLot){return props.selections.find(item=>item.row.s
 <template>
     <section class="transfer-allocation" :class="{'transfer-allocation-compact':compact}" aria-label="Other Agency Transfer">
         <div class="transfer-heading"><h4>Other Agency Transfer</h4><button type="button" class="text-button" :disabled="busy" @click="emit('refresh')">Refresh Stock</button></div>
-        <p v-if="!compact || lots.length" class="muted-copy">Choose transfer units before planning the distributor order. Reserve Stock saves the issuance details and asks the sending agency to confirm availability.</p>
+        <p v-if="!compact || lots.length" class="muted-copy other-agency-instructions">Choose transfer units before planning the distributor order. Reserve Stock saves the issuance details and asks the sending agency to confirm availability.</p>
         <p v-if="loadError" role="alert" class="form-error">Unable to load other agency surplus. Refresh Stock to try again.</p>
         <p v-else-if="!loaded" role="status">Loading matching surplus…</p>
         <p v-else-if="!lots.length" class="muted-copy">No matching stock available at other agencies.</p>
         <article v-for="lot in lots" :key="lot.id" class="transfer-lot">
             <div class="surplus-lot-info"><strong>{{agency(lot.agencyId)}}</strong><small>{{lot.clinicName||'Clinic not specified'}}</small><small>Exp {{formatDisplayDate(lot.expirationDate)}}</small><span>{{lot.onHand-lot.reserved}} {{unitLabel(lot.onHand-lot.reserved)}} available</span></div>
             <template v-if="!selection(lot)?.row.transferId">
-                <label class="field-label">Transfer Units<input type="number" class="form-input" min="0" :max="lot.onHand-lot.reserved" step="1" :value="selection(lot)?.row.unitsToTransfer??0" :disabled="busy" :aria-label="`Transfer units from ${agency(lot.agencyId)}, ${lot.clinicName||'clinic'}, expires ${lot.expirationDate}`" @input="emit('select',lot,Number(($event.target as HTMLInputElement).value))" /></label>
+                <label class="field-label transfer-unit-field"><span>Transfer<br />Units</span><input type="number" class="form-input" min="0" :max="lot.onHand-lot.reserved" step="1" :value="selection(lot)?.row.unitsToTransfer??0" :disabled="busy" :aria-label="`Transfer units from ${agency(lot.agencyId)}, ${lot.clinicName||'clinic'}, expires ${lot.expirationDate}`" @input="emit('select',lot,Number(($event.target as HTMLInputElement).value))" /></label>
                 <button type="button" class="button button-secondary" :disabled="busy||!selection(lot)?.row.unitsToTransfer" @click="emit('reserve',selection(lot)!.index)">Reserve Stock</button>
             </template>
             <span v-else class="muted-copy">Transfer already reserved below.</span>
@@ -40,6 +40,7 @@ function selection(lot:SurplusLot){return props.selections.find(item=>item.row.s
 .transfer-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
 .transfer-heading h4,.selected-transfers h5 {margin:0;font-size:1rem;}
 .transfer-allocation p {margin:10px 0;font-size:.875rem;}
+.transfer-allocation-compact > .other-agency-instructions {font-size:.875rem;line-height:1.5;}
 .transfer-lot,.allocated-transfer {display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line);}
 .transfer-lot>div,.allocated-transfer>div {flex:1 1 190px;}
 .transfer-lot .surplus-lot-info {display:grid;gap:3px;}
@@ -47,7 +48,8 @@ function selection(lot:SurplusLot){return props.selections.find(item=>item.row.s
 .surplus-lot-info small {display:block;color:var(--muted);font-size:13px;line-height:1.4;margin:0;}
 .surplus-lot-info > span {font-size:14px;line-height:1.4;font-weight:600;}
 .allocated-transfer small {display:block;margin:3px 0;color:var(--muted);font-size:13px;line-height:1.4;}
-.transfer-lot .field-label {width:110px;}
-.transfer-lot input {width:100%;}
+.transfer-lot .transfer-unit-field {box-sizing:border-box;display:grid;flex:0 0 60px;justify-items:end;width:60px;margin:0 0 0 auto;gap:7px;font-size:var(--form-label-size);}
+.transfer-unit-field > span {width:100%;line-height:1.2;}
+.transfer-unit-field input {box-sizing:border-box;width:60px;max-width:100%;}
 .selected-transfers {margin-top:14px;}
 </style>

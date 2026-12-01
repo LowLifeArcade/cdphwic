@@ -863,7 +863,7 @@ async function saveAgencyUpdate() {
             <fieldset class="local-surplus-assignment" :class="{'local-surplus-assignment-empty':!localAgencySurplusLots(authorization,formulaIndex).length}">
                 <div class="transfer-heading"><h4>On Hand</h4></div>
                 <div v-if="localAgencySurplusLots(authorization,formulaIndex).length" class="local-surplus-lots">
-                    <p class="muted-copy">Available units are shown for each lot. Enter the number to assign, then choose Save at the bottom of Issuance. To release an assignment, choose Clear, then Save.</p>
+                    <p class="muted-copy local-surplus-instructions">Select the number of units from your On Hand surplus to assign to this request. Save Issuance to apply the assignment; choose Clear and Save to release it.</p>
                     <div v-for="lot in localAgencySurplusLots(authorization,formulaIndex)" :key="lot.id" class="local-surplus-lot">
                         <div class="surplus-lot-info"><strong>{{surplusLotFormulaDescription(lot, products ?? [])}}</strong><small>{{lot.clinicName||'Clinic not specified'}}</small><small>Exp {{formatDisplayDate(lot.expirationDate)}}</small><span>{{localSurplusAvailable(lot,formulaIndex)}} {{unitLabel(localSurplusAvailable(lot,formulaIndex))}} available</span></div>
                         <div class="local-surplus-assign-control">
@@ -1238,20 +1238,21 @@ async function saveAgencyUpdate() {
 .matching-surplus-option > span {display:grid;gap:2px;min-width:0;overflow-wrap:anywhere;}
 .matching-surplus-option strong {font-size:.95em;}
 .matching-surplus-option small {color:var(--muted);font-size:.88em;line-height:1.35;}
-.local-surplus-assignment {display:grid;gap:10px;margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:10px;}
-.local-surplus-assignment-empty {gap:6px;margin:8px 0;padding:10px 12px;}
+.local-surplus-assignment {display:grid;gap:0;margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;}
+.local-surplus-assignment-empty {gap:0;margin:8px 0;padding:10px 12px;}
 .local-surplus-assignment h4 {margin:0;font-size:1rem;}
 .local-surplus-assignment > p {margin:0;font-size:.875rem;line-height:1.5;}
+.local-surplus-instructions {margin:4px 0 8px !important;font-size:.875rem;line-height:1.5;}
 .local-surplus-lots {display:grid;}
-.local-surplus-lot {display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-top:1px solid var(--line);}
+.local-surplus-lot {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);}
 .local-surplus-lot .surplus-lot-info {display:grid;flex:1 1 190px;min-width:0;gap:3px;overflow-wrap:anywhere;}
 .local-surplus-lot .surplus-lot-info > strong {font-size:14px;line-height:1.4;}
 .local-surplus-lot .surplus-lot-info small {display:block;margin:0;color:var(--muted);font-size:13px;line-height:1.4;}
 .local-surplus-lot .surplus-lot-info > span {font-size:14px;line-height:1.4;font-weight:600;}
-.local-surplus-assign-field {flex:0 0 auto;margin:0 0 0 auto;justify-items:end;}
+.local-surplus-assign-field {box-sizing:border-box;display:grid;flex:0 0 60px;width:60px;margin:0 0 0 auto;gap:7px;justify-items:end;font-size:var(--form-label-size);}
 .local-surplus-assign-field > span {width:100%;line-height:1.2;}
 .local-surplus-assign-field .form-input {box-sizing:border-box;width:60px;max-width:100%;}
-.local-surplus-assign-control {display:grid;justify-items:end;gap:3px;flex:0 0 auto;margin-left:auto;}
+.local-surplus-assign-control {display:grid;justify-items:end;gap:7px;flex:0 0 60px;margin-left:auto;}
 .anticipated-surplus-row {display:grid;grid-template-columns:minmax(220px,2fr) repeat(2,minmax(150px,1fr)) auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);}
 .anticipated-surplus-row > div {display:grid;gap:3px;}
 .anticipated-surplus-row > div > span,.anticipated-surplus-row small {color:var(--muted);font-size:12px;}
