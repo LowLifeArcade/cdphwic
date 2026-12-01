@@ -25,6 +25,15 @@ it('starts unsaved formula issuance with an unselected month while preserving sa
  expect(formulaAuthorizations(request)[0]!.benefitIssuances[0]!.month).toBe('2026-09');
 });
 
+it('restores legacy first-formula issuance when an older saved authorization is empty',()=>{
+ const legacy={...request,productName:'EleCare Jr',productForm:'powder' as const,approvedCases:3,approvedMonths:3,benefitIssuances:[{month:'2026-11',quantity:6},{month:'2026-12',quantity:6},{month:'2027-01',quantity:6}],requestedFormulas:[{productName:'EleCare Jr',productForm:'powder' as const,flavor:'Vanilla'}],formulaAuthorizations:[{productName:'EleCare Jr',productForm:'powder' as const,flavor:'Vanilla',totalUnitsIssued:0,unitsToOrder:0,approvedCases:0,standardCases:0,specialOrderCases:0,approvedMonths:0,benefitIssuances:[]}]} as RequestRecord;
+ const rows=formulaAuthorizations(legacy);
+ expect(rows[0]).toMatchObject({totalUnitsIssued:18,unitsToOrder:18,approvedCases:3,approvedMonths:3,standardCases:3,specialOrderCases:0,benefitIssuances:legacy.benefitIssuances});
+ rows[0]!.localSurplusAllocations=[{lotId:'local-lot',units:6}];
+ rows[0]!.unitsToOrder=12;
+ expect(validateFormulaAuthorizations(rows)).toEqual([]);
+});
+
 it('defaults legacy formula order to a complete standard or special-order allocation',()=>{
  expect(formulaAuthorizations(request)[0]).toMatchObject({standardCases:4,specialOrderCases:0});
  expect(formulaAuthorizations({...request,specialOrder:true})[0]).toMatchObject({standardCases:0,specialOrderCases:4});
