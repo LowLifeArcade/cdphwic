@@ -167,7 +167,7 @@ export async function executeSurplusCommand(
         }
     } else if (c.kind === 'deduct') {
         if(c.reason==='Request fulfillment')fail('Use Use in Request to fulfill a request.');
-        if (!c.reason?.trim() || (isReviewer(user) && !c.requestRef?.trim())) fail('A request/reference and reason are required.');
+        if (!c.reason?.trim()) fail('A reason is required.');
         if (c.reason === 'Destruction') {
             if (!c.confirmerName?.trim() || !c.date || !validDate(c.date) || c.date > today)
                 fail('Verified destruction date and staff name are required.');

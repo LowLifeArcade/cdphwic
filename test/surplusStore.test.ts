@@ -13,6 +13,23 @@ describe('atomic surplus inventory', () => {
         await expect(executeSurplusCommand(db,actor,{kind:'deduct',operationId:'generic-request-deduct',lotId:lot.id,quantity:1,expectedVersion:1,reason:'Request fulfillment',requestRef:'REQ-123'},'2026-10-26')).rejects.toThrow('Use Use in Request to fulfill a request.');
         expect(await db.prepare('SELECT on_hand FROM surplus_lots WHERE id=?').bind(lot.id).first('on_hand')).toBe(4);
     });
+    it('allows a reviewer inventory correction with a reason and no request reference', async () => {
+        const {db}=surplusDb();
+        const lot=await ensureSurplusLot(db,10,variant);
+        await executeSurplusCommand(db,actor,{kind:'reconcile',operationId:'deduct-reason-count',lotId:lot.id,quantity:4,expectedVersion:0,reason:'Count'},'2026-10-26');
+        await executeSurplusCommand(db,actor,{kind:'deduct',operationId:'deduct-reason-only',lotId:lot.id,quantity:1,expectedVersion:1,reason:'Physical count correction'},'2026-10-26');
+        expect(await db.prepare('SELECT on_hand FROM surplus_lots WHERE id=?').bind(lot.id).first('on_hand')).toBe(3);
+    });
+    it('updates physical inventory to the new total and never below reserved units', async () => {
+        const {db}=surplusDb();
+        const lot=await ensureSurplusLot(db,10,variant);
+        await executeSurplusCommand(db,actor,{kind:'reconcile',operationId:'updated-count-base',lotId:lot.id,quantity:4,expectedVersion:0,reason:'Initial count'},'2026-10-26');
+        await executeSurplusCommand(db,actor,{kind:'reconcile',operationId:'updated-count-higher',lotId:lot.id,quantity:7,expectedVersion:1,reason:'Miscount'},'2026-10-26');
+        await executeSurplusCommand(db,actor,{kind:'reserve',operationId:'updated-count-reserve',lotId:lot.id,quantity:3,destinationAgencyId:11,requestRef:'REQ-123'},'2026-10-26');
+        await executeSurplusCommand(db,actor,{kind:'reconcile',operationId:'updated-count-lower',lotId:lot.id,quantity:4,expectedVersion:3,reason:'Missing'},'2026-10-26');
+        await expect(executeSurplusCommand(db,actor,{kind:'reconcile',operationId:'updated-count-under-reserved',lotId:lot.id,quantity:2,expectedVersion:4,reason:'Miscount'},'2026-10-26')).rejects.toThrow();
+        expect(await db.prepare('SELECT on_hand,reserved FROM surplus_lots WHERE id=?').bind(lot.id).first()).toEqual({on_hand:4,reserved:3});
+    });
     it('limits agency commands to attested reconciliations of their own stock', async () => {
         const { db } = surplusDb();
         const lot = await ensureSurplusLot(db, 10, variant);
