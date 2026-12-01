@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { requestShipments, shipmentUpdates, validateShipments } from '../shared/requestShipments';
+import { blankShipment, hasShipmentDetails, requestShipments, shipmentUpdates, validateShipments } from '../shared/requestShipments';
+
+it('distinguishes empty shipment placeholders from transfer and distributor rows', () => {
+    expect(hasShipmentDetails(blankShipment())).toBe(false);
+    expect(hasShipmentDetails({ ...blankShipment(), shipmentSource: 'agency', sourceLotId: 'lot-1', transferId: 'transfer-1' })).toBe(true);
+    expect(hasShipmentDetails({ ...blankShipment(), shipmentSource: 'distributor', distributorId: 'distributor-1', supplier: 'Example', casesShipped: 2 })).toBe(true);
+    expect(hasShipmentDetails({ ...blankShipment(), eta: '2026-12-15' })).toBe(true);
+});
 
 it('restores existing single-shipment data without losing carrier or tracking numbers', () => {
     expect(requestShipments({eta:'2026-11-01',unitsIssued:3,trackingNumbers:[{number:'A',carrier:'ups'}]})).toEqual([{eta:'2026-11-01',casesShipped:3,carrier:'ups',trackingNumbers:['A']}]);

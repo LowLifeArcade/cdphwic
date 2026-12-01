@@ -18,6 +18,10 @@ describe('request operations UI', () => {
         expect(moreInfoDocuments).toContain('/complete-file.pdf');
         expect(moreInfoDocuments).toContain('/more-info-attachments/${file.id}');
     });
+    it('renders only shipment rows that contain shipment details',()=>{
+        expect(drawer).toContain('v-for="{shipment,index} in displayedShipmentRows"');
+        expect(drawer).not.toContain('!!props.request.shipmentDrafts?.length');
+    });
     it('shows On Hand reserved units only from the saved request',()=>{
         expect(drawer).toContain('savedLocalSurplusTotal(formulaIndex)');
         expect(drawer).not.toContain('v-if="assignedUnits(authorization)>0" class="muted-copy local-surplus-reserved-summary"');

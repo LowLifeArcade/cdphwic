@@ -1,6 +1,17 @@
 import type { RequestRecord } from './domain';
 export type RequestShipment = NonNullable<RequestRecord['shipments']>[number];
 export const blankShipment = (): RequestShipment => ({eta:'',casesShipped:0,carrier:'fedex',trackingNumbers:[]});
+export function hasShipmentDetails(row:Partial<RequestShipment>):boolean {
+    return !!(
+        row.shipmentFormula || row.shipmentSource || row.sourceAgencyId || row.sourceAgencyName?.trim() ||
+        row.sourceLotId || row.transferId || row.distributorId || row.supplier?.trim() || row.eta?.trim() ||
+        row.etaSentAt || row.transferEtaSentAt || row.dispatched || row.casesShipped || row.looseUnitsShipped ||
+        row.unitsToTransfer || row.transferQuantity || row.trackingNumbers?.some(number=>number.trim()) ||
+        row.receivedAt || row.receivedBy || row.receiptConfirmed || row.receivedCases!==undefined ||
+        row.receivedUnits!==undefined || row.damagedUnits!==undefined || row.issue || row.deletedIssues?.length ||
+        row.replacedAt || row.replacementFor!==undefined
+    );
+}
 export function requestShipments(request: Partial<RequestRecord>): RequestShipment[] {
     if (request.shipments !== undefined) return request.shipments.map(row => ({...row,trackingNumbers:[...row.trackingNumbers]}));
     const carriers = [...new Set(request.trackingNumbers?.map(row => row.carrier) ?? [])];

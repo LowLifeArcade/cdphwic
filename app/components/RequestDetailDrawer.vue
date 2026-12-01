@@ -32,7 +32,7 @@ import {editableRequestFormulas,requestFormulaUpdates} from '~/../shared/request
 import { formulaEntryName, validateFormulaEntry, validateFormulaSelection, type FormulaEntry } from '~/../shared/formulaEntries';
 import { shipmentReceived, allShipmentsConfirmed, shipmentReceiptKey, type ShipmentReceiptSelection } from '~/../shared/shipmentReceipts';
 import {staffShipmentRows,shipmentHasUnsentChanges} from '~/../shared/shipmentPublishing';
-import {blankShipment,requestShipments,validateShipments,type RequestShipment} from '~/../shared/requestShipments';
+import {blankShipment,hasShipmentDetails,requestShipments,validateShipments,type RequestShipment} from '~/../shared/requestShipments';
 import { formatDisplayDate, requestFormulas, participantNames, formulaFormLabel, providerAddressLines, submissionDateOnly } from '~/../shared/requestPresentation';
 import { validateDiagnoses } from '~/../shared/diagnosisCatalog';
 import {canEditSubmission,hasPendingMoreInfo,canResolveMoreInfo,canReplyToMoreInfo,canReopenMoreInfo,latestMoreInfoRequest} from '~/../shared/requestEditing';
@@ -147,8 +147,12 @@ onMounted(startConversationSync);
 const canCollapseReviewDetails=computed(()=>props.request?.approved===true || props.request?.status==='approved');
 const hasSavedIssuance=computed(()=>!!props.request?.formulaAuthorizations?.length);
 const showAuthorizationWorkspace=computed(()=>canCollapseReviewDetails.value&&(canStaffEdit.value||hasSavedIssuance.value));
-const hasExistingShipments=computed(()=>!!props.request&&(!!props.request.shipmentDrafts?.length||!!props.request.eta||!!props.request.trackingNumbers?.length||!!props.request.shipments?.some(row=>!!(row.shipmentFormula||row.shipmentSource||row.sourceLotId||row.transferId||row.supplier||row.distributorId||row.eta||row.trackingNumbers.length||row.casesShipped||row.receivedAt||row.receiptConfirmed))));
+const hasExistingShipments=computed(()=>!!props.request&&[...(props.request.shipmentDrafts??[]),...requestShipments(props.request)].some(hasShipmentDetails));
 const canAccessShipping=computed(()=>hasSavedIssuance.value||hasExistingShipments.value);
+const displayedShipmentRows=computed(()=>{
+    const rows=canStaffEdit.value?draft.shipments??[]:props.request?requestShipments(props.request):[];
+    return rows.flatMap((shipment,index)=>hasShipmentDetails(shipment)?[{shipment,index}]:[]);
+});
 const reviewDetailsExpanded=ref(true);
 watch([()=>props.request?.id,canCollapseReviewDetails],()=>{reviewDetailsExpanded.value=!canCollapseReviewDetails.value;},{immediate:true});
 function selectMoreInfoReplyFiles(noteId:string,event:Event){const input=event.target as HTMLInputElement;const files=Array.from(input.files??[]);input.value='';const existing=moreInfoReplyFiles.value[noteId]??[];if(existing.length+files.length>5){moreInfoNotice.value='Attach up to five files per response.';return;}if(files.some(file=>file.size>10*1024*1024)){moreInfoNotice.value='Each file must be 10 MB or smaller.';return;}if(files.some(file=>!['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type))){moreInfoNotice.value='Use PDF, JPG, PNG, or WEBP files.';return;}moreInfoReplyFiles.value={...moreInfoReplyFiles.value,[noteId]:[...existing,...files]};moreInfoNotice.value='';}
@@ -996,7 +1000,7 @@ async function saveAgencyUpdate() {
                 <p v-if="splitOrderTypesEnabled" v-for="progress in fulfillmentProgress(request).filter(row=>row.special.allocated>0)" :key="progress.formula" class="fulfillment-progress" role="status">
                     <strong>{{progress.formula}}</strong> · Standard: {{progress.standard.shipped}}/{{progress.standard.allocated}} case(s) shipped<template v-if="progress.standard.pending"> · {{progress.standard.pending}} Standard case(s) pending</template> · Special Order: {{progress.special.shipped}}/{{progress.special.allocated}} case(s) shipped<template v-if="progress.special.pending"> · {{progress.special.pending}} pending</template>
                 </p>
-                <details v-for="(shipment,index) in canStaffEdit ? draft.shipments : requestShipments(request)" :key="index" :class="{'shipment-compact-row':shipmentFeatures.compactRows}" :open="!shipmentFeatures.compactRows">
+                <details v-for="{shipment,index} in displayedShipmentRows" :key="index" :class="{'shipment-compact-row':shipmentFeatures.compactRows}" :open="!shipmentFeatures.compactRows">
                     <summary v-if="shipmentFeatures.compactRows" class="shipment-compact-summary">
                         <span class="shipment-compact-title"><template v-if="requestShipments(request).length>1">Shipment {{index+1}} · </template>{{compactShipmentSummary(request,shipment).formula}} · {{shipmentFulfillmentType(request,shipment)==='special'?'Special Order':'Standard'}} · {{compactShipmentSummary(request,shipment).quantity}}</span>
                         <span class="shipment-compact-status">{{compactShipmentSummary(request,shipment).status}}</span>
