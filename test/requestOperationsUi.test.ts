@@ -222,8 +222,10 @@ describe('request operations UI', () => {
         expect(distributorOrder).not.toContain('<dt>Recommended Cases</dt>');
         expect(distributorOrder).not.toContain('Extra Units from Recommended Cases');
         expect(distributorOrder).toContain('Cases to Plan');
-        expect(distributorOrder).toContain('specialDistributorSelected');
+        expect(distributorOrder).not.toContain('<small v-if="specialDistributorSelected" class="special-order-indicator">Special Order</small>');
         expect(distributorOrder).toContain('class="special-order-indicator">Special Order</small>');
+        expect(distributorOrder).toMatch(/class="planned-order"[\s\S]*?class="special-order-indicator">Special Order<\/small>/);
+        expect(distributorOrder).toContain('class="planned-order-details"');
         expect(distributorOrder).toContain(':max="recommendedCases"');
         expect(distributorOrder).toContain('Number(cases.value) <= recommendedCases.value');
         expect(distributorOrder).toContain('@input="setCases(($event.target as HTMLInputElement).value)"');
