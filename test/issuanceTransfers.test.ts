@@ -14,6 +14,12 @@ it('finds the selected catalog variant when the request uses an alias and omitte
  const selected={productName:'Kate Farms Pediatric Std 1.2 Cal',productForm:'ready-to-feed' as const};
  expect(issuanceTransferLots(requestWithAlias,selected,[catalogLot],'2026-11-17')).toEqual([catalogLot]);
 });
+it('matches unflavored Lake County stock when the request flavor is blank',()=>{
+ const blankFlavorRequest={agencyId:10,requestedFormulas:[{productName:'Similac NeoSure',productForm:'ready-to-feed' as const,ouncesPrescribed:32,flavor:''}],formulaAuthorizations:[{productName:'Similac NeoSure',productForm:'ready-to-feed' as const,flavor:'',formulaName:'Similac NeoSure'}]};
+ const lakeCountyLot={...lot,agencyId:11,formulaName:'Similac NeoSure',flavor:'Unflavored',packaging:'2 fl oz Bottle',clinicName:'Dolphin',expirationDate:'2028-11-30',onHand:4,reserved:0};
+ const neosure={productName:'Similac NeoSure',productForm:'ready-to-feed' as const,flavor:''};
+ expect(issuanceTransferLots(blankFlavorRequest,neosure,[lakeCountyLot],'2026-11-30')).toEqual([lakeCountyLot]);
+});
 it('creates and updates one transfer draft using total units and whole cases',()=>{
  const rows=setIssuanceTransferUnits([],formula,lot,10,4);
  expect(rows[0]).toMatchObject({sourceLotId:'stock',sourceAgencyId:11,shipmentSource:'agency',casesShipped:2,looseUnitsShipped:2,unitsToTransfer:10});

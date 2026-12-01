@@ -21,7 +21,7 @@ export function surplusShipmentDraft(request:Partial<RequestRecord>,lot:SurplusL
  return {shipmentSource:'agency',sourceAgencyId:lot.agencyId,sourceClinicId:lot.clinicId,sourceClinicName:lot.clinicName,sourceClinicAddress:lot.clinicAddress,sourceLotId:lot.id,shipmentFormula:{...formula},unitsPerCase:transferCatalogUnitsPerCase(lot,products),casesShipped:0,looseUnitsShipped:0,eta:'',carrier:'gso',trackingNumbers:[]};
 }
 export function matchingTransferLot(request:Partial<RequestRecord>,lot:SurplusLot):boolean{
- return lot.agencyId!==request.agencyId && shipmentFormulaOptions(request).some(formula=>normalizeVariantText(formula.productName)===normalizeVariantText(lot.formulaName)&&formKey(formula.productForm??'')===formKey(lot.form)&&normalizeVariantText(formula.flavor??'')===normalizeVariantText(lot.flavor));
+ return lot.agencyId!==request.agencyId && shipmentFormulaOptions(request).some(formula=>normalizeVariantText(formula.productName)===normalizeVariantText(lot.formulaName)&&formKey(formula.productForm??'')===formKey(lot.form)&&flavorKey(formula.flavor)===flavorKey(lot.flavor));
 }
 
 export function matchingLocalSurplusLot(formula:import('./domain').RequestedFormula,lot:SurplusLot,agencyId:number,flavor= formula.flavor??'',catalogName?:string):boolean{
