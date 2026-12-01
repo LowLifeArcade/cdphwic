@@ -67,7 +67,7 @@ export function fulfillmentProgress(request:Partial<RequestRecord>):FulfillmentP
  });
 }
 export function splitOrderFulfillmentComplete(request:Partial<RequestRecord>):boolean {
- if(!hasSplitOrderAllocation(request))return true;
- const split=fulfillmentProgress(request).filter(row=>row.standard.allocated>0&&row.special.allocated>0);
- return split.every(row=>row.standard.shipped>=row.standard.allocated&&row.standard.received>=row.standard.allocated&&row.special.shipped>=row.special.allocated&&row.special.received>=row.special.allocated);
+ const progress=fulfillmentProgress(request);
+ const portionComplete=(portion:FulfillmentProgress['standard'])=>portion.allocated===0||(portion.shipped>=portion.allocated&&portion.received>=portion.allocated);
+ return progress.every(row=>portionComplete(row.standard)&&portionComplete(row.special));
 }

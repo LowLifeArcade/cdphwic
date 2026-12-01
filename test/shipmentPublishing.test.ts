@@ -20,6 +20,25 @@ it('keeps a request open after receiving Standard cases while Special Order case
  request=await updateSubmittedShipmentReceipt(db,request,[{index:1,key:shipmentReceiptKey(special),expectedReceipt:receiptQuantityKey(special),receivedCases:3,receivedLooseUnits:0,damagedCases:0,damagedLooseUnits:0}],100);
  expect(request.status).toBe('complete');expect(request.receivedStatus).toBe('received');
 });
+it('does not complete when a received Standard order still has a separate pending Special Order',async()=>{
+ const {updateSubmittedShipmentReceipt}=await import('../server/utils/submittedRequests');
+ const {db}=surplusDb();
+ const standardFormula={productName:'Standard Formula',productForm:'powder' as const};
+ const specialFormula={productName:'Special Formula',productForm:'ready-to-feed' as const};
+ let request=await ensureSubmittedRequest(db,{id:9988,submissionId:'separate-pending-special-order',agencyId:10,agencyMemberId:100,participantName:'Example',productName:standardFormula.productName,productForm:standardFormula.productForm,requestedFormulas:[standardFormula,specialFormula],formulaAuthorizations:[
+  {...standardFormula,approvedCases:2,standardCases:2,specialOrderCases:0,benefitIssuances:[{month:'2026-11',quantity:12}]},
+  {...specialFormula,approvedCases:3,standardCases:0,specialOrderCases:3,benefitIssuances:[{month:'2026-11',quantity:18}]},
+ ],approved:true,status:'in_progress'});
+ request=await updateSubmittedRequest(db,request,{shipmentDrafts:[{shipmentFormula:standardFormula,eta:'2026-11-10',carrier:'ups',casesShipped:2,unitsPerCase:6,fulfillmentType:'standard',trackingNumbers:['STANDARD']}]},false,0,3);
+ const standard=request.shipments![0]!;
+ request=await updateSubmittedShipmentReceipt(db,request,[{index:0,key:shipmentReceiptKey(standard),expectedReceipt:receiptQuantityKey(standard),receivedCases:2,receivedLooseUnits:0,damagedCases:0,damagedLooseUnits:0}],100);
+ expect(request.status).toBe('shipped');expect(request.receivedStatus).toBe('shipped');
+
+ request=await updateSubmittedRequest(db,request,{shipmentDrafts:[request.shipments![0]!,{shipmentFormula:specialFormula,eta:'2026-11-25',carrier:'ups',casesShipped:3,unitsPerCase:6,fulfillmentType:'special',trackingNumbers:['SPECIAL']}]},false,1,3);
+ const special=request.shipments![1]!;
+ request=await updateSubmittedShipmentReceipt(db,request,[{index:1,key:shipmentReceiptKey(special),expectedReceipt:receiptQuantityKey(special),receivedCases:3,receivedLooseUnits:0,damagedCases:0,damagedLooseUnits:0}],100);
+ expect(request.status).toBe('complete');expect(request.receivedStatus).toBe('received');
+});
 it('keeps shipment drafts private and publishes only the selected update',async()=>{
  const {db}=surplusDb();
  const row={eta:'2026-11-01',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['A']};
