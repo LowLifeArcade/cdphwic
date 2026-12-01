@@ -78,6 +78,11 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).not.toContain('Request / reference');
  });
 
+ it('offers Record Destruction directly on eligible expired disposition rows',()=>{
+  expect(page).toContain("section.title==='Expired' && (lot.expiredUnits>0 || availableUnits(lot)>0)");
+  expect(page).toContain("@click=\"start('destroy',lot)\">Record Destruction</button>");
+ });
+
  it('allows corrections from history while leaving original movement rows visible',()=>{
   expect(page).toContain('h.correctable');
   expect(page).toContain("start('correct-entry',selected,h)");

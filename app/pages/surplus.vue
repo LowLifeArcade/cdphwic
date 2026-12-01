@@ -693,6 +693,7 @@ async function upload(kind: string, event: Event) {
                 <div>Reserved <strong>{{ lot.reserved }}</strong></div>
                 <div class="inventory-archive-actions">
                     <button v-if="section.title==='Donation' && availableUnits(lot)>0" class="button button-secondary" type="button" @click="start('donate',lot)">Record Donation</button>
+                    <button v-if="section.title==='Expired' && (lot.expiredUnits>0 || availableUnits(lot)>0)" class="button" type="button" @click="start('destroy',lot)">Record Destruction</button>
                     <button class="text-button" type="button" @click="start('edit-inventory',lot)">Edit</button>
                 </div>
             </article>
