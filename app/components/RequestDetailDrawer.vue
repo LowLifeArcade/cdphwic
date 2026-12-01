@@ -233,6 +233,15 @@ function selectIssuanceTransfer(authorization:FormulaAuthorization,lot:SurplusLo
  catch(error){issuanceTransferMessage.value=(error as Error).message;}
 }
 function removeIssuanceTransfer(index:number){if(!draft.shipments?.[index]?.transferId)draft.shipments?.splice(index,1);}
+async function clearIssuanceTransfer(index:number){
+ issuanceTransferMessage.value='';
+ const row=draft.shipments?.[index];if(!row)return;
+ if(!row.transferId){draft.shipments?.splice(index,1);return;}
+ if(row.transferStatus!=='reserved')return;
+ await save({deleteShipmentIndex:index});
+ if(error.value){issuanceTransferMessage.value=error.value;return;}
+ await refreshTransferStock();
+}
 async function reserveIssuanceTransfer(index:number){
  issuanceTransferMessage.value='';
  const rows=JSON.parse(JSON.stringify(draft.shipments??[])) as RequestShipment[];
@@ -253,6 +262,8 @@ const selectedProduct = computed(() => props.products?.find((product) => product
 const { authorizationProduct, authorizationUnitsPerCase, assignedUnits, setLocalSurplusAllocation } = useAuthorizationEditor(draft, () => props.products, () => props.request);
 
 function savedLocalSurplusUnits(index:number,lotId:string){return props.request?formulaAuthorizations(props.request)[index]?.localSurplusAllocations?.find(row=>row.lotId===lotId)?.units??0:0;}
+function assignedLocalSurplusUnits(authorization:FormulaAuthorization,lotId:string){return authorization.localSurplusAllocations?.find(row=>row.lotId===lotId)?.units??0;}
+async function clearAndReleaseLocalSurplus(authorization:FormulaAuthorization,lotId:string){setLocalSurplusAllocation(authorization,lotId,0);await saveStaffFields();}
 function localSurplusAvailable(lot:SurplusLot,index:number){return Math.max(0,lot.onHand-lot.reserved+savedLocalSurplusUnits(index,lot.id));}
 function localAgencySurplusLots(authorization:FormulaAuthorization,index:number){const formula=requestFormulas(props.request??{})[index];if(!formula||!props.request)return [];const catalogProduct=props.products?.find(product=>product.productCode===authorization.productCode);const name=catalogProduct?.name||formula.otherFormulaName||formula.productName;const flavor=catalogProduct?.flavor||formula.flavor||authorization.flavor||'';return (transferStock.value?.lots??[]).filter(lot=>matchingLocalSurplusLot(formula,lot,props.request!.agencyId,flavor,name)&&daysRemaining(lot.expirationDate,localDate())>60&&!lot.expiredUnits&&(lot.onHand>lot.reserved||savedLocalSurplusUnits(index,lot.id)>0));}
 
@@ -551,6 +562,11 @@ function confirmRemoveSurplusItem() {
 
 async function saveStaffFields() {
     staffSaveStatus.value = 'saving';
+    if (!draft.nextSteps?.trim()) {
+        error.value = 'Next Steps is required.';
+        staffSaveStatus.value = 'failed';
+        return;
+    }
     const authorizations=draft.formulaAuthorizations??[];
     const first=authorizations[0];
     const issuances = first?.benefitIssuances ?? [];
@@ -861,23 +877,24 @@ async function saveAgencyUpdate() {
                 @change-order="changeFormulaOrder"
             />
             <fieldset class="local-surplus-assignment" :class="{'local-surplus-assignment-empty':!localAgencySurplusLots(authorization,formulaIndex).length}">
-                <div class="transfer-heading"><h4>On Hand</h4></div>
+                <div class="transfer-heading"><h4>On Hand</h4><button type="button" class="text-button" :disabled="saving" @click="refreshTransferStock()">Refresh Stock</button></div>
                 <div v-if="localAgencySurplusLots(authorization,formulaIndex).length" class="local-surplus-lots">
-                    <p class="muted-copy local-surplus-instructions">Select the number of units from your On Hand surplus to assign to this request. Save Issuance to apply the assignment; choose Clear and Save to release it.</p>
+                    <p class="muted-copy local-surplus-instructions">Reserve Stock puts a hold on the stock so it is no longer available to be used elsewhere.</p>
                     <div v-for="lot in localAgencySurplusLots(authorization,formulaIndex)" :key="lot.id" class="local-surplus-lot">
-                        <div class="surplus-lot-info"><strong>{{surplusLotFormulaDescription(lot, products ?? [])}}</strong><small>{{lot.clinicName||'Clinic not specified'}}</small><small>Exp {{formatDisplayDate(lot.expirationDate)}}</small><span>{{localSurplusAvailable(lot,formulaIndex)}} {{unitLabel(localSurplusAvailable(lot,formulaIndex))}} available</span></div>
+                        <div class="surplus-lot-info"><strong>{{surplusLotFormulaDescription(lot, products ?? [])}}</strong><small>{{lot.clinicName||'Clinic not specified'}}</small><small>Exp {{formatDisplayDate(lot.expirationDate)}}</small><span>{{lot.onHand-lot.reserved}} {{unitLabel(lot.onHand-lot.reserved)}} available</span></div>
                         <div class="local-surplus-assign-control">
                             <label class="field-label local-surplus-assign-field"><span>Assign<br />Units</span><input class="form-input" type="number" inputmode="numeric" min="0" :max="localSurplusAvailable(lot,formulaIndex)" :value="authorization.localSurplusAllocations?.find(row=>row.lotId===lot.id)?.units??0" :aria-label="`Units to assign from ${lot.clinicName||'clinic'}, expires ${lot.expirationDate}`" @input="setLocalSurplusAllocation(authorization,lot.id,Math.min(Number(($event.target as HTMLInputElement).value)||0,localSurplusAvailable(lot,formulaIndex)))" /></label>
-                            <button v-if="authorization.localSurplusAllocations?.some(row=>row.lotId===lot.id&&row.units>0)" class="text-button" type="button" :disabled="saving" @click="setLocalSurplusAllocation(authorization,lot.id,0)">Clear</button>
+                            <button v-if="assignedLocalSurplusUnits(authorization,lot.id)>0 && assignedLocalSurplusUnits(authorization,lot.id)!==savedLocalSurplusUnits(formulaIndex,lot.id)" class="button button-secondary local-surplus-reserve" type="button" :disabled="saving" @click="saveStaffFields">Reserve Stock</button>
+                            <button v-if="authorization.localSurplusAllocations?.some(row=>row.lotId===lot.id&&row.units>0)" class="text-button local-surplus-clear" type="button" :disabled="saving" @click="clearAndReleaseLocalSurplus(authorization,lot.id)">Clear</button>
                         </div>
                     </div>
                 </div>
                 <p v-else-if="transferStockError" class="form-error" role="alert">On Hand inventory could not be loaded. <button class="text-button" type="button" @click="refreshTransferStock()">Retry</button></p>
                 <p v-else-if="!transferStock" class="muted-copy" role="status">Checking On Hand inventory…</p>
                 <p v-else class="muted-copy">No matching units are available to assign from the requesting agency.</p>
-                <p v-if="assignedUnits(authorization)>0" class="muted-copy">{{ assignedUnits(authorization) }} {{ unitLabel(assignedUnits(authorization)) }} assigned to this formula.</p>
+                <p v-if="assignedUnits(authorization)>0" class="muted-copy local-surplus-reserved-summary">{{ assignedUnits(authorization) }} {{ unitLabel(assignedUnits(authorization)) }} reserved</p>
             </fieldset>
-            <RequestTransferAllocation :compact="true" :lots="otherAgencyLots(authorization)" :selections="formulaTransferSelections(authorization)" :agencies="transferAgencies?.agencies??[]" :busy="saving" :loaded="!!transferStock" :load-error="!!transferStockError" :message="issuanceTransferMessage" @select="(lot,units)=>selectIssuanceTransfer(authorization,lot,units)" @reserve="reserveIssuanceTransfer" @remove="removeIssuanceTransfer" @refresh="refreshTransferStock" />
+            <RequestTransferAllocation :compact="true" :lots="otherAgencyLots(authorization)" :selections="formulaTransferSelections(authorization)" :agencies="transferAgencies?.agencies??[]" :busy="saving" :loaded="!!transferStock" :load-error="!!transferStockError" :message="issuanceTransferMessage" @select="(lot,units)=>selectIssuanceTransfer(authorization,lot,units)" @reserve="reserveIssuanceTransfer" @remove="removeIssuanceTransfer" @clear="clearIssuanceTransfer" @refresh="refreshTransferStock" />
             <div v-if="splitOrderTypesEnabled" class="form-grid fulfillment-allocation-fields">
                 <label class="field-label">Standard Order Cases<input v-model.number="authorization.standardCases" class="form-input authorization-number" type="number" inputmode="numeric" min="0" step="1" :aria-label="`Formula ${formulaIndex+1} Standard Order Cases`" :disabled="saving" /></label>
                 <label class="field-label">Special Order Cases<input v-model.number="authorization.specialOrderCases" class="form-input authorization-number" type="number" inputmode="numeric" min="0" step="1" :aria-label="`Formula ${formulaIndex+1} Special Order Cases`" :disabled="saving" /></label>
@@ -911,8 +928,8 @@ async function saveAgencyUpdate() {
                 </template>
             </RequestDistributorOrder>
             </fieldset>
-            <div class="issuance-heading"><h3><label :for="`next-steps-${request.id}`">Next Steps</label></h3></div>
-            <textarea :id="`next-steps-${request.id}`" v-model="draft.nextSteps" class="form-textarea" placeholder="Add instructions or follow-up notes." />
+            <div class="issuance-heading"><h3><label :for="`next-steps-${request.id}`">Next Steps <span aria-hidden="true">*</span></label></h3></div>
+            <textarea :id="`next-steps-${request.id}`" v-model="draft.nextSteps" class="form-textarea" placeholder="Add instructions or follow-up notes." required aria-required="true" />
             <p v-if="error" class="form-error" role="alert">{{error}}</p>
             <div class="staff-save-action">
                 <button
@@ -1240,11 +1257,13 @@ async function saveAgencyUpdate() {
 .matching-surplus-option small {color:var(--muted);font-size:.88em;line-height:1.35;}
 .local-surplus-assignment {display:grid;gap:0;margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;}
 .local-surplus-assignment-empty {gap:0;margin:8px 0;padding:10px 12px;}
+.local-surplus-assignment > .transfer-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
 .local-surplus-assignment h4 {margin:0;font-size:1rem;}
 .local-surplus-assignment > p {margin:0;font-size:.875rem;line-height:1.5;}
-.local-surplus-instructions {margin:4px 0 8px !important;font-size:.875rem;line-height:1.5;}
+.local-surplus-instructions {margin:7px 0 14px !important;font-size:.875rem;line-height:1.5;}
+.local-surplus-reserved-summary {color:var(--blue-accent);font-size:.78rem;font-weight:700;line-height:1.5;}
 .local-surplus-lots {display:grid;}
-.local-surplus-lot {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);}
+.local-surplus-lot {display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid var(--line);}
 .local-surplus-lot .surplus-lot-info {display:grid;flex:1 1 190px;min-width:0;gap:3px;overflow-wrap:anywhere;}
 .local-surplus-lot .surplus-lot-info > strong {font-size:14px;line-height:1.4;}
 .local-surplus-lot .surplus-lot-info small {display:block;margin:0;color:var(--muted);font-size:13px;line-height:1.4;}
@@ -1252,7 +1271,11 @@ async function saveAgencyUpdate() {
 .local-surplus-assign-field {box-sizing:border-box;display:grid;flex:0 0 60px;width:60px;margin:0 0 0 auto;gap:7px;justify-items:end;font-size:var(--form-label-size);}
 .local-surplus-assign-field > span {width:100%;line-height:1.2;}
 .local-surplus-assign-field .form-input {box-sizing:border-box;width:60px;max-width:100%;}
-.local-surplus-assign-control {display:grid;justify-items:end;gap:7px;flex:0 0 60px;margin-left:auto;}
+.local-surplus-assign-control {display:grid;grid-template-columns:140px;justify-items:end;gap:4px;flex:0 0 140px;width:140px;margin-left:auto;}
+.local-surplus-assign-field {grid-column:1;grid-row:1;}
+.local-surplus-reserve {grid-column:1;grid-row:2;}
+.local-surplus-assign-control > .muted-copy {grid-column:1;grid-row:2;}
+.local-surplus-clear {grid-column:1;grid-row:3;}
 .anticipated-surplus-row {display:grid;grid-template-columns:minmax(220px,2fr) repeat(2,minmax(150px,1fr)) auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);}
 .anticipated-surplus-row > div {display:grid;gap:3px;}
 .anticipated-surplus-row > div > span,.anticipated-surplus-row small {color:var(--muted);font-size:12px;}

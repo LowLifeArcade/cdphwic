@@ -13,6 +13,8 @@ describe('request operations UI', () => {
     it('does not revalidate formula order types when saving issuance before reserving a transfer', () => {
         const saveStaffFields=drawer.slice(drawer.indexOf('async function saveStaffFields()'),drawer.indexOf('async function changeFormulaOrder('));
         expect(saveStaffFields).not.toContain('formulaOrders:');
+        expect(saveStaffFields).toContain("if (!draft.nextSteps?.trim())");
+        expect(saveStaffFields).toContain("error.value = 'Next Steps is required.'");
     });
     it('shows request type and submitted date while keeping identifiers in the drawer', () => {
         expect(list).toContain('request.requestKind');
@@ -130,19 +132,40 @@ describe('request operations UI', () => {
         expect(drawer).toContain('No matching units are available to assign from the requesting agency.');
         expect(drawer).toContain('Assign<br />Units');
         expect(drawer).toContain('On Hand</h4>');
-        expect(drawer).toContain('Select the number of units from your On Hand surplus to assign to this request. Save Issuance to apply the assignment; choose Clear and Save to release it.');
-        expect(drawer).toContain('.local-surplus-instructions {margin:4px 0 8px !important;font-size:.875rem;line-height:1.5;}');
+        expect(drawer).toContain('class="muted-copy local-surplus-reserved-summary">{{ assignedUnits(authorization) }} {{ unitLabel(assignedUnits(authorization)) }} reserved');
+        expect(drawer).toContain('.local-surplus-reserved-summary {color:var(--blue-accent);font-size:.78rem;font-weight:700;line-height:1.5;}');
+        expect(drawer).toContain('{{lot.onHand-lot.reserved}} {{unitLabel(lot.onHand-lot.reserved)}} available</span>');
+        expect(drawer).toContain('.local-surplus-assignment > .transfer-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}');
+        expect(drawer).toContain('>Reserve Stock</button>');
+        expect(drawer).not.toContain('Reserved for this request');
+        expect(drawer).toContain('@click="saveStaffFields"');
+        expect(drawer).toContain('async function clearAndReleaseLocalSurplus(authorization:FormulaAuthorization,lotId:string)');
+        expect(drawer).toContain('@click="clearAndReleaseLocalSurplus(authorization,lot.id)"');
+        expect(drawer).toContain('<div class="transfer-heading"><h4>On Hand</h4><button type="button" class="text-button" :disabled="saving" @click="refreshTransferStock()">Refresh Stock</button></div>');
+        expect(drawer).toContain('.local-surplus-reserve {grid-column:1;grid-row:2;}');
+        expect(drawer).toContain('Reserve Stock puts a hold on the stock so it is no longer available to be used elsewhere.');
+        expect(drawer).toContain('.local-surplus-instructions {margin:7px 0 14px !important;font-size:.875rem;line-height:1.5;}');
         expect(drawer).toContain('.local-surplus-assignment {display:grid;gap:0;margin:8px 0;padding:10px 12px;');
-        expect(drawer).toContain('.local-surplus-lot {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);');
+        expect(drawer).toContain('.local-surplus-lot {display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid var(--line);');
         expect(drawer).toContain('.local-surplus-assignment h4 {margin:0;font-size:1rem;}');
         expect(drawer).toContain('.local-surplus-assignment > p {margin:0;font-size:.875rem;line-height:1.5;}');
         expect(drawer).toContain('gap:7px;justify-items:end;font-size:var(--form-label-size);');
+        expect(drawer).toContain('.local-surplus-assign-control {display:grid;grid-template-columns:140px;justify-items:end;gap:4px;flex:0 0 140px;width:140px;margin-left:auto;}');
         expect(transferAllocation).toContain('Transfer<br />Units');
+        expect(transferAllocation).toContain('Reserve Stock asks the sending agency to confirm product, count, and labels needed.');
+        expect(transferAllocation).toContain('<small v-if="item.row.transferId" class="transfer-reserved-quantity"><strong>{{item.row.unitsToTransfer??0}} {{unitLabel(item.row.unitsToTransfer??0)}} reserved</strong> — See Shipping for status</small>');
+        expect(transferAllocation).toContain('.allocated-transfer .transfer-reserved-quantity {color:var(--blue-accent);font-size:.875rem;line-height:1.5;}');
+        expect(drawer).toContain('@clear="clearIssuanceTransfer"');
+        expect(transferAllocation).toContain('>Clear</button>');
+        expect(drawer).toContain('async function clearIssuanceTransfer(index:number)');
+        expect(transferAllocation).toContain('<div class="transfer-lot-actions">');
+        expect(transferAllocation).toContain('.transfer-lot {display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:12px;align-items:start;');
+        expect(transferAllocation).toContain('.transfer-lot > .transfer-lot-actions {display:grid;gap:7px;justify-items:end;width:140px;margin-left:auto;}');
         expect(transferAllocation).toContain('gap:7px;font-size:var(--form-label-size);');
         expect(transferAllocation).toContain('.transfer-heading h4,.selected-transfers h5 {margin:0;font-size:1rem;}');
         expect(transferAllocation).toContain('.transfer-allocation p {margin:10px 0;font-size:.875rem;}');
         expect(transferAllocation).toContain('.transfer-allocation-compact > .other-agency-instructions {font-size:.875rem;line-height:1.5;}');
-        expect(transferAllocation).toContain('.transfer-allocation-compact p {margin-top:4px;margin-bottom:0;}');
+        expect(transferAllocation).toContain('.transfer-allocation-compact p {margin-top:4px;margin-bottom:14px;}');
         expect(drawer).not.toContain('<RequestTransferAllocation v-if="otherAgencyLots(authorization).length"');
         expect(drawer).toContain(':compact="true"');
         expect(drawer).toMatch(/class="authorization-formula"[\s\S]*?<RequestAuthorizationFields[\s\S]*?<RequestTransferAllocation[\s\S]*?@reserve="reserveIssuanceTransfer"[\s\S]*?<RequestSupplyPlan[\s\S]*?<\/fieldset>\s*<div class="issuance-heading"><h3><label[^>]*>Next Steps/);
@@ -153,6 +176,8 @@ describe('request operations UI', () => {
         expect(drawer).not.toContain('Agency Unit(s) On Hand');
         expect(drawer).not.toContain('Cases Ordered');
         expect(drawer).toContain('>Issuance</h3>');
+        expect(drawer).toContain('Next Steps <span aria-hidden="true">*</span>');
+        expect(drawer).toContain('required aria-required="true"');
         expect(drawer.indexOf('Issuance')).toBeLessThan(drawer.indexOf('<RequestAuthorizationFields'));
         expect(drawer.indexOf('Issuance')).toBeLessThan(drawer.indexOf('Next Steps'));
     });
@@ -162,13 +187,25 @@ describe('request operations UI', () => {
         expect(distributorOrder).not.toContain('<dt>Recommended Cases</dt>');
         expect(distributorOrder).not.toContain('Extra Units from Recommended Cases');
         expect(distributorOrder).toContain('Cases to Plan');
+        expect(distributorOrder).toContain(':max="recommendedCases"');
+        expect(distributorOrder).toContain('Number(cases.value) <= recommendedCases.value');
+        expect(distributorOrder).toContain('@input="setCases(($event.target as HTMLInputElement).value)"');
+        expect(distributorOrder).toContain('Adding more would create excess inventory.');
+        expect(distributorOrder).toContain('v-if="caseLimitMessage" class="form-error" role="alert"');
+        expect(distributorOrder).toContain('recommendedCases.value !== undefined && Number(cases.value) <= recommendedCases.value ?');
+        expect(distributorOrder).toContain('const maxQuantityReached = computed(() => recommendedCases.value === 0 && plan.value.supply.plannedUnits > 0)');
+        expect(distributorOrder).toContain('caseLimitMessage.value = \'\';');
+        expect(distributorOrder).toContain('watch(maxQuantityReached, reached => {');
+        expect(distributorOrder).toContain('The recommended quantity has been reached, so Distributor and Cases to Plan are disabled to prevent excess inventory. Clear a planned order below to make changes.');
+        expect(distributorOrder).toContain(':disabled="busy || maxQuantityReached || !distributors.length"');
+        expect(distributorOrder).toContain(':disabled="busy || maxQuantityReached" @input="setCases');
         expect(drawer).toContain('>Clear</button>');
-        expect(drawer).toContain('Save Issuance to apply the assignment; choose Clear and Save to release it.');
+        expect(drawer).toContain('Reserve Stock puts a hold on the stock so it is no longer available to be used elsewhere.');
     });
 
     it('lets staff clear a planned distributor order from its Distributor Order panel', () => {
         expect(distributorOrder).toContain('plannedOrders');
-        expect(distributorOrder).toContain('Clear order');
+        expect(distributorOrder).toContain('>Clear</button>');
         expect(distributorOrder.indexOf('<slot :preview="preview"')).toBeGreaterThan(distributorOrder.indexOf('</section>'));
         expect(distributorOrder.indexOf('class="order-fields"')).toBeLessThan(distributorOrder.indexOf('class="planned-orders"'));
         expect(distributorOrder).toMatch(/\.order-actions \{[^}]*gap:12px;[^}]*margin:4px 0 10px;/);
@@ -187,6 +224,10 @@ describe('request operations UI', () => {
         expect(distributorOrder.indexOf('aria-label="Recommended order"')).toBeLessThan(distributorOrder.indexOf('class="order-fields"'));
         expect(distributorOrder.indexOf('<slot :preview="preview"')).toBeGreaterThan(distributorOrder.indexOf('</section>'));
         expect(supplyPlan).not.toContain('class="order-recommendation"');
+        expect(supplyPlan).toContain("label:'Pending Distributor Order'");
+        expect(supplyPlan).toContain('if(props.orderPreview||plan.value.supply.plannedUnits||!plan.value.cases');
+        expect(supplyPlan).toContain('Send the ETA in Shipping when ready.');
+        expect(supplyPlan).toContain('.shipping-next-step {color:var(--blue-accent);font-weight:600;}');
     });
 
     it('keeps approval pending for agencies until issuance is saved and hides the unfinished authorization',()=>{
@@ -198,7 +239,7 @@ describe('request operations UI', () => {
 
         expect(drawer).toContain('v-if="canAccessShipping" ref="shippingSection"');
         expect(drawer).toContain('Save the issuance and supply plan before creating a shipment.');
-        expect(drawer).toContain('Save Issuance to apply the assignment; choose Clear and Save to release it.');
+        expect(drawer).toContain('Reserve Stock puts a hold on the stock so it is no longer available to be used elsewhere.');
         expect(drawer.indexOf('v-if="error" class="form-error" role="alert">{{error}}</p>')).toBeLessThan(drawer.indexOf('class="staff-save-action"'));
     });
 });

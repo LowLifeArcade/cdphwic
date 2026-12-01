@@ -23,18 +23,37 @@ const props = defineProps<{
 const emit = defineEmits<{ retryDistributors: []; clearOrder: [index:number]; save: [selection: { distributorId: string; cases: number; unitsPerCase: number; fulfillmentType?: FulfillmentType }] }>();
 const distributorId = ref('');
 const cases = ref<number | ''>('');
+const caseLimitMessage = ref('');
 const fulfillmentType = ref<FulfillmentType | ''>('');
 const distributor = computed(() => props.distributors.find(item => item.id === distributorId.value));
-const preview = computed(() => Number.isSafeInteger(cases.value) && Number(cases.value) > 0 ? {
+const plan = computed(() => remainingSupplyOrder(props.request, props.authorization, props.unitsPerCase, props.publishedShipments));
+const recommendedCases = computed(() => plan.value.stillToPlan !== undefined && validUnitSize(props.unitsPerCase)
+    ? Math.ceil(plan.value.stillToPlan / props.unitsPerCase!) : undefined);
+const maxQuantityReached = computed(() => recommendedCases.value === 0 && plan.value.supply.plannedUnits > 0);
+function setCases(value: number | string) {
+    if (value === '') {
+        cases.value = '';
+        caseLimitMessage.value = '';
+        return;
+    }
+    const entered = Number(value);
+    const maximum = recommendedCases.value;
+    caseLimitMessage.value = Number.isSafeInteger(entered) && maximum !== undefined && entered > maximum
+        ? `The recommended amount is ${maximum} ${maximum === 1 ? 'case' : 'cases'}. Adding more would create excess inventory.`
+        : '';
+    cases.value = Number.isSafeInteger(entered) && entered > 0 && maximum !== undefined
+        ? Math.min(entered, maximum)
+        : entered;
+}
+const preview = computed(() => Number.isSafeInteger(cases.value) && Number(cases.value) > 0 &&
+    recommendedCases.value !== undefined && Number(cases.value) <= recommendedCases.value ? {
     cases: Number(cases.value),
     distributor: distributor.value?.name,
 } : undefined);
-const plan = computed(() => remainingSupplyOrder(props.request, props.authorization, props.unitsPerCase, props.publishedShipments));
 const previewPlan = computed(() => supplyPlanWithDistributorPreview(plan.value, preview.value));
-const recommendedCases = computed(() => plan.value.stillToPlan !== undefined && validUnitSize(props.unitsPerCase)
-    ? Math.ceil(plan.value.stillToPlan / props.unitsPerCase!) : undefined);
 const canSave = computed(() => props.issuanceSaved && !props.busy && plan.value.supply.total > 0 &&
     !!distributor.value && Number.isSafeInteger(cases.value) && Number(cases.value) > 0 &&
+    recommendedCases.value !== undefined && Number(cases.value) <= recommendedCases.value &&
     validUnitSize(props.unitsPerCase) && (!props.splitOrders || !!fulfillmentType.value));
 function saveOrder() {
     if (!canSave.value) return;
@@ -43,7 +62,15 @@ function saveOrder() {
         fulfillmentType: props.splitOrders ? fulfillmentType.value || undefined : undefined,
     });
 }
-watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) cases.value = ''; });
+watch(() => props.feedback, feedback => {
+    if (feedback && !feedback.failed) {
+        cases.value = '';
+        caseLimitMessage.value = '';
+    }
+});
+watch(maxQuantityReached, reached => {
+    if (reached) caseLimitMessage.value = '';
+});
 </script>
 
 <template>
@@ -63,6 +90,7 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
         <p v-if="plan.supply.total <= 0" class="muted-copy">–</p>
         <template v-else>
             <template v-if="plan.cases !== 0">
+            <p v-if="maxQuantityReached" class="muted-copy" role="status">The recommended quantity has been reached, so Distributor and Cases to Plan are disabled to prevent excess inventory. Clear a planned order below to make changes.</p>
             <p class="muted-copy" v-if="!issuanceSaved">Save Issuance before saving a distributor order plan.</p>
             <p class="muted-copy" v-else-if="!validUnitSize(unitsPerCase)">Set Units per Case in Issuance to plan this order.</p>
             <p v-if="distributorStatus === 'error'" class="form-error" role="alert">Distributors could not be loaded.
@@ -71,7 +99,7 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
             <p v-else-if="distributorStatus === 'success' && !distributors.length" class="muted-copy">No distributors are configured.</p>
             <div class="order-fields">
                 <label class="field-label">Distributor
-                    <select v-model="distributorId" class="form-input" :disabled="busy || !distributors.length">
+                    <select v-model="distributorId" class="form-input" :disabled="busy || maxQuantityReached || !distributors.length">
                         <option value="" disabled>{{ distributorStatus === 'pending' || distributorStatus === 'idle' ? 'Loading Distributors…' : 'Select Distributor' }}</option>
                         <option v-for="distributor in distributors" :key="distributor.id" :value="distributor.id">{{ distributor.name }}</option>
                     </select>
@@ -84,9 +112,10 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
                     </select>
                 </label>
                 <label class="field-label order-cases">Cases to Plan
-                    <input v-model.number="cases" class="form-input" type="number" min="1" step="1" :disabled="busy" />
+                    <input :value="cases" class="form-input" type="number" min="1" :max="recommendedCases" step="1" :disabled="busy || maxQuantityReached" @input="setCases(($event.target as HTMLInputElement).value)" />
                 </label>
             </div>
+            <p v-if="caseLimitMessage" class="form-error" role="alert">{{caseLimitMessage}}</p>
             <div class="order-actions">
                 <button v-if="recommendedCases" class="text-button" type="button" :disabled="busy" @click="cases = recommendedCases">Use Recommended Cases</button>
                 <button class="button button-secondary" type="button" :disabled="!canSave" @click="saveOrder">Save Planned Order</button>
@@ -98,7 +127,7 @@ watch(() => props.feedback, feedback => { if (feedback && !feedback.failed) case
         <div v-if="plannedOrders.length" class="planned-orders" aria-label="Planned distributor orders">
             <div v-for="order in plannedOrders" :key="order.index" class="planned-order">
                 <span>{{order.distributor}} · {{order.cases}} {{order.cases===1?'case':'cases'}}</span>
-                <button class="text-button" type="button" :disabled="busy" @click="emit('clearOrder',order.index)">Clear order</button>
+                <button class="text-button" type="button" :disabled="busy" @click="emit('clearOrder',order.index)">Clear</button>
             </div>
         </div>
     </section>

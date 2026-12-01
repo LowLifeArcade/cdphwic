@@ -6,7 +6,14 @@ import {remainingSupplyOrder,supplyPlanWithDistributorPreview,type DistributorOr
 const props=defineProps<{request:Partial<RequestRecord>;authorization:FormulaAuthorization;unitsPerCase?:number;formulaDescription?:string;publishedShipments?:RequestRecord['shipments'];orderPreview?:DistributorOrderPreview}>();
 const formulaLabel = computed(() => props.formulaDescription?.trim() || props.authorization.formulaName || props.authorization.productName);
 const plan=computed(()=>remainingSupplyOrder(props.request,props.authorization,props.unitsPerCase??props.authorization.unitsPerCase,props.publishedShipments));
-const sourceRows=computed(()=>plan.value.supply.rows.filter(row=>row.kind!=='surplus'));
+const pendingDistributorRow=computed(()=>{
+    if(props.orderPreview||plan.value.supply.plannedUnits||!plan.value.cases||plan.value.orderUnits===undefined)return undefined;
+    return {key:'pending-distributor-order',kind:'distributor' as const,label:'Pending Distributor Order',units:plan.value.orderUnits,cases:plan.value.cases,unitsPerCase:plan.value.unitsPerCase,stage:'planned' as const};
+});
+const sourceRows=computed(()=>[
+    ...plan.value.supply.rows.filter(row=>row.kind!=='surplus'),
+    ...(pendingDistributorRow.value?[pendingDistributorRow.value]:[]),
+]);
 const previewPlan = computed(() => supplyPlanWithDistributorPreview(plan.value, props.orderPreview));
 const previewRows = computed(() => previewPlan.value.previewRow ? [previewPlan.value.previewRow] : []);
 const surplusRows=computed(()=>[{key:'planned-surplus',kind:'surplus' as const,label:'Expected Surplus',units:previewPlan.value.surplus}]);
@@ -17,11 +24,11 @@ const surplusRows=computed(()=>[{key:'planned-surplus',kind:'surplus' as const,l
         <p class="supply-plan-formula">{{ formulaLabel }}</p>
         <p class="approved-total">{{plan.supply.total}} {{unitLabel(plan.supply.total)}} Approved</p>
         <RequestSupplySources :rows="sourceRows" />
+        <p v-if="plan.supply.rows.some(row=>row.kind==='distributor'&&row.stage==='planned')" class="muted-copy shipping-next-step">Send the ETA in Shipping when ready.</p>
         <div v-if="previewRows.length" class="order-preview" aria-live="polite">
             <RequestSupplySources :rows="previewRows" />
             <small>Unsaved Order</small>
         </div>
-        <p v-if="!orderPreview && plan.supply.total > 0 && plan.supply.plannedUnits" class="draft-coverage">In distributor drafts: <strong>{{plan.supply.plannedUnits}} {{unitLabel(plan.supply.plannedUnits)}}</strong>.<template v-if="plan.stillToPlan===0"> Drafts cover the recommendation. Review and send ETA in Shipping.</template><template v-else-if="plan.stillToPlan!==undefined"> Still to plan: {{plan.stillToPlan}} {{unitLabel(plan.stillToPlan)}}.</template></p>
         <p v-if="plan.supply.unknownPlannedUnits" class="muted-copy">A distributor draft needs Units Per Case before its planned quantity can be calculated.</p>
         <RequestSupplySources :rows="surplusRows" />
         <p v-if="sourceRows.some(row=>row.kind==='transfer'&&row.pending)" class="muted-copy">Selected transfer quantities are included above. Reserve Stock in Issuance to confirm the allocations.</p>
@@ -35,6 +42,7 @@ const surplusRows=computed(()=>[{key:'planned-surplus',kind:'surplus' as const,l
 .supply-plan .approved-total {margin:0 0 10px;color:light-dark(#002595,#75baff);font-size:1.15rem;font-weight:700;line-height:1.35;}
 .order-preview {border-top:1px solid var(--line);}
 .order-preview small {color:var(--muted);}
-.supply-plan .muted-copy,.plan-warning,.draft-coverage {margin:8px 0 0;font-size:.875rem;}
+.supply-plan .muted-copy,.plan-warning {margin:8px 0 0;font-size:.875rem;}
+.shipping-next-step {color:var(--blue-accent);font-weight:600;}
 .plan-warning {color:light-dark(#8a4200,#ffc789);}
 </style>

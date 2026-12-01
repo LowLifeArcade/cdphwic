@@ -14,6 +14,10 @@ it('automatically chooses a single formula and infers a transfer from its stock 
  expect(resolveShipmentFormula(request,{transferFormulaName:'Second',transferForm:'ready-to-feed',transferFlavor:'Vanilla'})).toMatchObject({productName:'Second',flavor:'Vanilla'});
  expect(shipmentFormulaKey(shipmentFormulaOptions(request)[0])).not.toBe(shipmentFormulaKey(shipmentFormulaOptions(request)[1]));
 });
+it('resolves transfer stock labels that normalize to the requested formula',()=>{
+ const request={requestedFormulas:[{productName:'Example Formula',productForm:'ready-to-feed' as const,ouncesPrescribed:0}]} as RequestRecord;
+ expect(resolveShipmentFormula(request,{transferFormulaName:'Example Formula',transferForm:'ready-to-feed',transferFlavor:'Unflavored'})).toMatchObject({productName:'Example Formula',productForm:'ready-to-feed'});
+});
 it('keeps same-name formula authorizations paired by request row when requested flavors are blank',()=>{
  const sameName={
   requestedFormulas:[{productName:'Formula',productForm:'powder' as const,ouncesPrescribed:8},{productName:'Formula',productForm:'powder' as const,ouncesPrescribed:8}],
