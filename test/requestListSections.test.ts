@@ -33,3 +33,19 @@ it('includes every status in All and retains filtering and sorting', () => {
     expect(filterAndSortRequests(requestsInSection(rows, 'all'), 'all', 'all', 'participant').map(row => row.id)).toEqual([1, 2]);
     expect(requestsInSection([], 'all')).toEqual([]);
 });
+
+it('matches participant names case-insensitively and composes with existing filters', () => {
+    const rows = [
+        {...request(1, 'opened'), participantName: 'Ana Rivera'},
+        {...request(2, 'opened'), participantName: 'Anabelle Stone', requestKind: 'extension' as const},
+        {...request(3, 'opened'), participantName: 'Bea Rivera'},
+    ];
+    expect(filterAndSortRequests(rows, 'all', 'all', 'submitted', 'aNa').map(row => row.id)).toEqual([1, 2]);
+    expect(filterAndSortRequests(rows, 'all', 'extension', 'submitted', 'ana').map(row => row.id)).toEqual([2]);
+});
+
+it('treats an empty or whitespace-only participant query as no search', () => {
+    const rows = [request(1, 'opened'), request(2, 'opened')];
+    expect(filterAndSortRequests(rows, 'all', 'all', 'participant', '').map(row => row.id)).toEqual([1, 2]);
+    expect(filterAndSortRequests(rows, 'all', 'all', 'participant', '  \t ').map(row => row.id)).toEqual([1, 2]);
+});
