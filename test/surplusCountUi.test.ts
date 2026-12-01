@@ -36,12 +36,14 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('showHistory(selected)');
  });
 
- it('shows the full formula description followed by flavor, packaging and a separate location row',()=>{
+ it('shows the full formula description and a separate location row without flavor or packaging',()=>{
   expect(page).toContain('{{surplusLotFormulaDescription(row.group, productData?.products ?? [])}}');
   expect(page).toContain('{{surplusLotFormulaDescription(row.lot, productData?.products ?? [])}}');
   expect(page).toContain('class="inventory-location"');
   expect(page).toContain('{{agencyName(row.group.agencyId)}} · </template>{{row.group.clinicName||\'Clinic not specified\'}}');
   expect(page).toContain('{{agencyName(row.lot.agencyId)}} · </template>{{row.lot.clinicName||\'Clinic not specified\'}}');
+  expect(page).not.toContain('row.group.flavor || row.group.packaging');
+  expect(page).not.toContain('row.lot.flavor || row.lot.packaging');
  });
 
  it('shows a recorded date for each lot and warns agencies before saving short-dated surplus',()=>{
