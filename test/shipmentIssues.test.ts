@@ -20,6 +20,16 @@ it('reports one shipment while allowing receipt of the other and blocking comple
  const complete={...resolved,...confirmShipmentReceipts(resolved,[{index:0,key:shipmentReceiptKey(resolved.shipments![0]!),receivedCases:(resolved.shipments![0]!).casesShipped,expectedReceipt:receiptQuantityKey(resolved.shipments![0]!)}],100)};
  expect(complete.status).toBe('complete');
 });
+it('targets the reported issue by shipment ID when the planned index differs from publication order',()=>{
+ const request=fixture();
+ const first={...request.shipments![0]!,shipmentId:'first'};
+ const second={...request.shipments![1]!,shipmentId:'second'};
+ request.shipments=[second,first];
+ const issue={...command(request,0),shipmentId:'first',key:shipmentReceiptKey(first),expectedIssue:shipmentIssueKey(first)};
+ const reported={...request,...applyShipmentIssue(request,issue,100)};
+ expect(reported.shipments![0]!.issue).toBeUndefined();
+ expect(reported.shipments![1]!.issue).toMatchObject({type:'damaged',notes:'Two damaged cases'});
+});
 it('reopens an already received shipment issue and requires explicit resolution',()=>{
  const request=fixture();const complete={...request,...confirmShipmentReceipts(request,request.shipments!.map((row,index)=>({index,key:shipmentReceiptKey(row),receivedCases:(row).casesShipped,expectedReceipt:receiptQuantityKey(row)})),100)};
  const issue={...complete,...applyShipmentIssue(complete,command(complete),100)};

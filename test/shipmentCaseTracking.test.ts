@@ -30,6 +30,15 @@ it('records partial/over deliveries accurately and rejects stale corrections or 
  const returned={...recorded,...applyShipmentCaseCommand(recorded,{...command(recorded),action:'returned',cases:3,notes:'Return R-1'},100)};
  expect(()=>applyShipmentCaseCommand(returned,{...command(returned),action:'received-count',cases:2,notes:'Invalid correction'},100)).toThrow();
 });
+it('records case reconciliation against the shipment ID when publication order differs',()=>{
+ const request=fixture();
+ const first={...request.shipments![0]!,shipmentId:'first'};
+ const second={...request.shipments![0]!,shipmentId:'second',eta:'2026-11-02',trackingNumbers:['SECOND']};
+ request.shipments=[second,first];
+ const result={...request,...applyShipmentCaseCommand(request,{shipmentId:'first',index:0,key:shipmentReceiptKey(first),expectedCases:shipmentCaseKey(first),action:'received-count',cases:first.casesShipped,notes:'Counted shipment 1'},100)};
+ expect(result.shipments![0]!.receiptCountHistory).toBeUndefined();
+ expect(result.shipments![1]!.receiptCountHistory).toHaveLength(1);
+});
 it('summarizes shipments with earliest unreceived dispatched ETA and flags overdue delivery',()=>{
  const r=fixture();delete r.shipments![0]!.issue;r.shipments![0]!.receivedAt='2026-11-01T10:00:00Z';r.receivedStatus='shipped';
  r.shipments!.push({eta:'2026-11-03',casesShipped:2,carrier:'ups',trackingNumbers:['B'],etaSentAt:'2026-10-29T00:00:00Z'},{eta:'2026-11-02',casesShipped:2,carrier:'fedex',trackingNumbers:['C'],etaSentAt:'2026-10-29T00:00:00Z'});

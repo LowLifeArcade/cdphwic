@@ -1,8 +1,8 @@
 import {shipmentFormulaKey} from './shipmentFormulas';
 import {shipmentQuantities,inputShipmentUnits,receiptQuantityKey,validUnitSize} from './shipmentQuantities';
 import type {RequestRecord} from './domain';
-import {requestShipments,type RequestShipment} from './requestShipments';
-export interface ShipmentReceiptSelection {index:number; key:string;catalogUnitsPerCase?:number;receivedCases?:number;receivedLooseUnits?:number;damagedCases?:number;damagedLooseUnits?:number;expectedReceipt?:string;expectedIssue?:string;issueNotes?:string}
+import {matchingShipment,requestShipments,resolveShipmentIndex,type RequestShipment} from './requestShipments';
+export interface ShipmentReceiptSelection {index?:number;shipmentId?:string;key:string;catalogUnitsPerCase?:number;receivedCases?:number;receivedLooseUnits?:number;damagedCases?:number;damagedLooseUnits?:number;expectedReceipt?:string;expectedIssue?:string;issueNotes?:string}
 export function shipmentReceiptKey(row:RequestShipment):string {
     return JSON.stringify([row.eta,row.carrier,row.casesShipped,row.trackingNumbers,row.etaSentAt ?? '',row.supplier ?? '',row.unitsPerCase ?? null,row.looseUnitsShipped??0,shipmentFormulaKey(row.shipmentFormula)]);
 }
@@ -32,9 +32,12 @@ export function confirmShipmentReceipts(request:RequestRecord,selections:Shipmen
     const fail=(message:string):never=>{throw Object.assign(new Error(message),{statusCode:409,statusMessage:message});};
     if (!Array.isArray(selections) || !selections.length) fail('Select at least one shipment to confirm.');
     const rows=requestShipments(request).map(row=>({...row,dispatched:shipmentDispatched(request,row)}));
+    const selected=new Map<number,ShipmentReceiptSelection>();
     for (const selection of selections) {
-        if (!selection || !Number.isSafeInteger(selection.index) || selection.index<0 || !rows[selection.index] || shipmentReceiptKey(rows[selection.index]!)!==selection.key) fail('A selected shipment has changed. Refresh and select it again.');
-        const row=rows[selection.index]!;
+        const index=selection?resolveShipmentIndex(rows,selection.shipmentId,selection.index):-1;
+        if (!selection || index<0 || !rows[index] || shipmentReceiptKey(rows[index]!)!==selection.key) fail('A selected shipment has changed. Refresh and select it again.');
+        selected.set(index,selection);
+        const row=rows[index]!;
         if (selection.expectedReceipt!==undefined && selection.expectedReceipt!==receiptQuantityKey(row)) fail('Receipt quantities have changed. Refresh before confirming.');
         if (selection.issueNotes!==undefined && (typeof selection.issueNotes!=='string'||selection.issueNotes.length>4000)) fail('Issue notes must be 4,000 characters or fewer.');
         if (selection.issueNotes!==undefined && selection.expectedIssue!==JSON.stringify(row.issue??null)) fail('Shipment issue details changed. Refresh before confirming receipt.');
@@ -46,7 +49,7 @@ export function confirmShipmentReceipts(request:RequestRecord,selections:Shipmen
         if (damaged>units || units<existing.disposedUnits || damaged<existing.disposedDamagedUnits || units-existing.disposedUnits-Math.max(0,damaged-existing.disposedDamagedUnits)<0) fail('Received and damaged quantities must include all documented returns/destruction, without exceeding the received total.');
     }
     const shipments=rows.map((row,index)=>{
-        const selection=selections.find(s=>s.index===index);
+        const selection=selected.get(index);
         if (!selection) return row;
         const units=inputShipmentUnits(row,selection.receivedCases,selection.receivedLooseUnits ?? 0);
         const damaged=inputShipmentUnits(row,selection.damagedCases ?? 0,selection.damagedLooseUnits ?? 0);
@@ -71,21 +74,22 @@ export function confirmShipmentReceipts(request:RequestRecord,selections:Shipmen
 export function preserveShipmentReceipts(previous:RequestRecord,rows:RequestShipment[]):RequestShipment[] {
     const originals=requestShipments(previous);
     for(const [index,row] of originals.entries()){
-        if(row.shipmentFormula && (row.receivedAt||row.receiptConfirmed||row.receivedCases!==undefined||row.receivedUnits!==undefined||row.issue||row.deletedIssues?.length) && shipmentFormulaKey(rows[index]?.shipmentFormula)!==shipmentFormulaKey(row.shipmentFormula))throw Object.assign(new Error('The formula cannot be changed after receipt or issue history is recorded.'),{statusCode:409});
+        const changed=matchingShipment(row,index,rows);
+        if(row.shipmentFormula && (row.receivedAt||row.receiptConfirmed||row.receivedCases!==undefined||row.receivedUnits!==undefined||row.issue||row.deletedIssues?.length) && shipmentFormulaKey(changed?.shipmentFormula)!==shipmentFormulaKey(row.shipmentFormula))throw Object.assign(new Error('The formula cannot be changed after receipt or issue history is recorded.'),{statusCode:409});
     }
 
     const shippingCore=(row:RequestShipment)=>JSON.stringify([row.eta,row.casesShipped,row.carrier,row.trackingNumbers,row.etaSentAt ?? '',row.looseUnitsShipped??0]);
-    if (originals.some((row,index)=>(shipmentReceived(previous,row) || row.issue || row.deletedIssues?.length || row.receivedCases!==undefined || row.dispositions?.length) && (!rows[index] || shippingCore(rows[index]!)!==shippingCore(row)))) {
+    if (originals.some((row,index)=>{const next=matchingShipment(row,index,rows);return (shipmentReceived(previous,row) || row.issue || row.deletedIssues?.length || row.receivedCases!==undefined || row.dispositions?.length) && (!next || shippingCore(next)!==shippingCore(row));})) {
         const message='Received shipments and shipments with reported issues cannot be changed or removed.';
         throw Object.assign(new Error(message),{statusCode:409,statusMessage:message});
     }
     for (const [index,row] of rows.entries()) {
-        const old=originals[index];
+        const old=matchingShipment(row,index,originals);
         if (old && (old.receivedUnits!==undefined || old.dispositions?.some(d=>d.units!==undefined) || (validUnitSize(old.unitsPerCase) && (old.receivedCases!==undefined || old.receivedAt || old.receiptConfirmed))) && old.unitsPerCase!==row.unitsPerCase) throw Object.assign(new Error('Units per Case is locked after unit quantities are recorded. Preserve the shipment packaging snapshot.'),{statusCode:409});
-        if (row.replacementFor!==originals[index]?.replacementFor) throw Object.assign(new Error('Replacement links cannot be changed. Save without moving replacement shipments.'),{statusCode:409});
+        if (row.replacementFor!==old?.replacementFor) throw Object.assign(new Error('Replacement links cannot be changed. Save without moving replacement shipments.'),{statusCode:409});
     }
     return rows.map((row,index)=>{
-        const original=originals[index];
+        const original=matchingShipment(row,index,originals);
         row={...row,receiptMode:original?.receiptMode,replacementBasis:original?.replacementFor!==undefined && !shipmentReceived(previous,original) && original.receivedCases===undefined && !original.receivedAt && !original.issue && !original.deletedIssues?.length?row.distributorPolicy?.replacementBasis:original?.replacementBasis,replacementIssueId:original?.replacementIssueId,policyHistory:row.policyHistory??original?.policyHistory,...(original && (shipmentReceived(previous,original)||original.receivedAt||original.receivedCases!==undefined||original.issue||original.deletedIssues?.length||((original.etaSentAt||original.dispatched)&&row.distributorId===original.distributorId))?{distributorId:original.distributorId,distributorPolicy:original.distributorPolicy}:{} )};
         return original && shipmentReceived(previous,original) ? {...row,receivedUnits:original.receivedUnits ?? row.receivedUnits,damagedUnits:original.damagedUnits ?? row.damagedUnits,replacedAt:original.replacedAt,replacedBy:original.replacedBy,replacementClosureNote:original.replacementClosureNote,replacementFor:original.replacementFor,receivedCases:original.receivedCases ?? row.receivedCases,dispositions:original.dispositions,receiptCountHistory:original.receiptCountHistory,issue:original.issue,deletedIssues:original.deletedIssues,dispatched:original.dispatched,receiptConfirmed:true,receivedAt:original.receivedAt,receivedBy:original.receivedBy} : {...row,receivedUnits:original?.receivedUnits ?? row.receivedUnits,damagedUnits:original?.damagedUnits ?? row.damagedUnits,replacedAt:original?.replacedAt,replacedBy:original?.replacedBy,replacementClosureNote:original?.replacementClosureNote,replacementFor:original?.replacementFor,receivedCases:original?.receivedCases ?? row.receivedCases,dispositions:original?.dispositions,receiptCountHistory:original?.receiptCountHistory,issue:original?.issue,deletedIssues:original?.deletedIssues,dispatched:original?.dispatched};
     });

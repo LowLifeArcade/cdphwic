@@ -8,7 +8,8 @@ import {shipmentReceived,shipmentDispatched,shipmentReceiptKey} from '~/../share
 import {shipmentQuantities,validUnitSize,shipmentUnitSize,inputShipmentUnits,formatShipmentUnits,receiptQuantityKey} from '~/../shared/shipmentQuantities';
 import {shipmentIssueKey} from '~/../shared/shipmentIssues';
 import {formatEtaDate,submissionDateOnly} from '~/../shared/requestPresentation';
-const props=defineProps<{request:RequestRecord;shipment:RequestShipment;index:number;canConfirm:boolean;catalogUnitsPerCase?:number;disabled?:boolean}>();
+const props=defineProps<{request:RequestRecord;shipment:RequestShipment;shipmentId?:string;index:number;displayIndex?:number;canConfirm:boolean;catalogUnitsPerCase?:number;disabled?:boolean}>();
+const labelIndex=computed(()=>props.displayIndex??props.index);
 const emit=defineEmits<{updated:[request:RequestRecord];editing:[value:boolean]}>();
 const receiptQuantities=shipmentFeatureFlags(useRuntimeConfig().public).receiptQuantities;
 const identity=useState<'admin'|'agency'|'internal'>('demo-identity',()=> 'admin');
@@ -62,16 +63,16 @@ async function submit(){
         if(record){
             record=await refreshReceiptEvidence(record,props.index,async()=>{
                 const fresh=await $fetch<{request:RequestRecord}>(`/api/requests/${record!.id}`,{headers:{'x-demo-user':identity.value}});return fresh.request;
-            });
+            },props.shipmentId);
             evidenceRetry.value=record;emit('updated',record);
         }
         if(!record){
-            const selection={...(!validUnitSize(props.shipment.unitsPerCase)&&validUnitSize(props.catalogUnitsPerCase)?{catalogUnitsPerCase:props.catalogUnitsPerCase}:{}),index:props.index,key:key.value,expectedReceipt:expected.value,expectedIssue:expectedIssue.value,issueNotes:notes.value,receivedCases:Number(cases.value),receivedLooseUnits:Number(loose.value),damagedCases:Number(damagedCases.value),damagedLooseUnits:Number(damagedLoose.value)};
-            const result=await $fetch<{request:RequestRecord}>(`/api/requests/${props.request.id}`,{method:'PUT',headers:{'x-demo-user':identity.value},body:receiptQuantities?{confirmShipmentReceipts:[selection]}:{confirmShipmentReceipt:{index:props.index,key:key.value,expectedReceipt:expected.value,expectedIssue:expectedIssue.value,damaged:damage.value,issueNotes:notes.value}}});
+            const selection={...(!validUnitSize(props.shipment.unitsPerCase)&&validUnitSize(props.catalogUnitsPerCase)?{catalogUnitsPerCase:props.catalogUnitsPerCase}:{}),...(props.shipmentId?{shipmentId:props.shipmentId}:{}),index:props.index,key:key.value,expectedReceipt:expected.value,expectedIssue:expectedIssue.value,issueNotes:notes.value,receivedCases:Number(cases.value),receivedLooseUnits:Number(loose.value),damagedCases:Number(damagedCases.value),damagedLooseUnits:Number(damagedLoose.value)};
+            const result=await $fetch<{request:RequestRecord}>(`/api/requests/${props.request.id}`,{method:'PUT',headers:{'x-demo-user':identity.value},body:receiptQuantities?{confirmShipmentReceipts:[selection]}:{confirmShipmentReceipt:{...(props.shipmentId?{shipmentId:props.shipmentId}:{}),index:props.index,key:key.value,expectedReceipt:expected.value,expectedIssue:expectedIssue.value,damaged:damage.value,issueNotes:notes.value}}});
             record=result.request;evidenceRetry.value=record;emit('updated',record);
         }
         while(files.value.length){
-            const body=new FormData();body.append('file',files.value[0]!);body.append('index',String(props.index));body.append('expectedIssue',shipmentIssueKey(record.shipments![props.index]!));
+            const body=new FormData();body.append('file',files.value[0]!);if(props.shipmentId)body.append('shipmentId',props.shipmentId);body.append('index',String(props.index));body.append('expectedIssue',shipmentIssueKey(record.shipments![props.index]!));
             const result=await $fetch<{request:RequestRecord}>(`/api/requests/${record.id}/evidence`,{method:'POST',headers:{'x-demo-user':identity.value},body});
             record=result.request;evidenceRetry.value=record;files.value.shift();emit('updated',record);
         }
@@ -90,29 +91,29 @@ async function submit(){
         <div v-if="hasReceipt && !showEntry" class="receipt-summary">
             <div class="shipping-save-action">
                 <strong class="receipt-status-badge" :class="shipmentReceived(request,shipment)?'shipment-received-label':'shipment-partial-label'" role="status"><span v-if="shipmentReceived(request,shipment)" aria-hidden="true">✓</span><span>{{shipmentReceived(request,shipment)?'Received':'Partially Received'}}</span><time v-if="shipment.receivedAt" :datetime="submissionDateOnly(shipment.receivedAt)">{{formatEtaDate(submissionDateOnly(shipment.receivedAt))}}</time></strong>
-                <button v-if="canConfirm && shipmentDispatched(request,shipment)" class="text-button" type="button" :disabled="disabled || saving" :aria-label="`Edit Receipt for shipment ${index+1}`" @click="editReceipt">Edit Receipt</button>
+                <button v-if="canConfirm && shipmentDispatched(request,shipment)" class="text-button" type="button" :disabled="disabled || saving" :aria-label="`Edit Receipt for shipment ${labelIndex+1}`" @click="editReceipt">Edit Receipt</button>
             </div>
             <p v-if="receiptQuantities && shipment.receiptMode!=='simple'">Received: {{formatShipmentUnits(quantities.receivedUnits,size)}}<template v-if="quantities.damagedUnits"> · Damaged: {{formatShipmentUnits(quantities.damagedUnits,size)}}</template><template v-if="quantities.missingUnits"> · Missing: {{formatShipmentUnits(quantities.missingUnits,size)}}</template></p>
         </div>
         <div v-if="showEntry" class="receipt-entry">
             <h4 class="receipt-heading">{{hasReceipt?'Edit Shipment Receipt':'Confirm Shipment Receipt'}}</h4>
             <div v-if="receiptQuantities" class="form-grid compact-form-grid">
-                <label class="field-label">Cases Received *<input v-model="cases" type="number" min="0" step="1" required class="form-input" :aria-label="`Shipment ${index+1} cases received`" :disabled="disabled || saving || !!evidenceRetry" /></label>
-                <label class="field-label">Loose Units Received<input v-model="loose" type="number" min="0" :max="size-1" step="1" class="form-input" :aria-label="`Shipment ${index+1} loose ${unitLabel(index+1)} received`" :disabled="disabled || saving || !!evidenceRetry || !validUnitSize(receiptShipment.unitsPerCase)" /></label>
+                <label class="field-label">Cases Received *<input v-model="cases" type="number" min="0" step="1" required class="form-input" :aria-label="`Shipment ${labelIndex+1} cases received`" :disabled="disabled || saving || !!evidenceRetry" /></label>
+                <label class="field-label">Loose Units Received<input v-model="loose" type="number" min="0" :max="size-1" step="1" class="form-input" :aria-label="`Shipment ${labelIndex+1} loose ${unitLabel(labelIndex+1)} received`" :disabled="disabled || saving || !!evidenceRetry || !validUnitSize(receiptShipment.unitsPerCase)" /></label>
             </div>
             <label class="receipt-damage-toggle"><input v-model="damage" type="checkbox" :disabled="disabled || saving || !!evidenceRetry || (receiptQuantities && !validUnitSize(receiptShipment.unitsPerCase))" @change="toggleDamage" /><span>Some product arrived damaged</span></label>
             <div v-if="receiptQuantities && damage" class="form-grid compact-form-grid">
-                <label class="field-label">Damaged Cases (included above)<input v-model="damagedCases" type="number" min="0" step="1" class="form-input" :aria-label="`Shipment ${index+1} damaged cases`" :disabled="disabled || saving || !!evidenceRetry" /></label>
-                <label class="field-label">Damaged Loose Units (included above)<input v-model="damagedLoose" type="number" min="0" :max="size-1" step="1" class="form-input" :aria-label="`Shipment ${index+1} damaged loose Units`" :disabled="disabled || saving || !!evidenceRetry" /></label>
+                <label class="field-label">Damaged Cases (included above)<input v-model="damagedCases" type="number" min="0" step="1" class="form-input" :aria-label="`Shipment ${labelIndex+1} damaged cases`" :disabled="disabled || saving || !!evidenceRetry" /></label>
+                <label class="field-label">Damaged Loose Units (included above)<input v-model="damagedLoose" type="number" min="0" :max="size-1" step="1" class="form-input" :aria-label="`Shipment ${labelIndex+1} damaged loose Units`" :disabled="disabled || saving || !!evidenceRetry" /></label>
             </div>
             <p v-if="receiptQuantities && preview" class="receipt-quantity-summary" aria-live="polite">Received: {{formatShipmentUnits(preview.received,size)}} · Missing: {{formatShipmentUnits(preview.missing,size)}}<template v-if="preview.damaged"> · Damaged: {{formatShipmentUnits(preview.damaged,size)}}</template></p>
-            <label v-if="discrepancy || shipment.issue" class="field-label">Notes<textarea v-model="notes" class="form-textarea" maxlength="4000" :aria-label="`Shipment ${index+1} receipt issue notes`" :disabled="disabled || saving || !!evidenceRetry" /></label>
-            <label v-if="hasDamage" class="field-label">Damage Images<template v-if="shipment.distributorPolicy?.imagesRequired"> *</template><input type="file" multiple accept="image/jpeg,image/png,image/webp" :disabled="disabled || saving" :aria-label="`Shipment ${index+1} receipt damage images`" @change="chooseImages" /></label>
+            <label v-if="discrepancy || shipment.issue" class="field-label">Notes<textarea v-model="notes" class="form-textarea" maxlength="4000" :aria-label="`Shipment ${labelIndex+1} receipt issue notes`" :disabled="disabled || saving || !!evidenceRetry" /></label>
+            <label v-if="hasDamage" class="field-label">Damage Images<template v-if="shipment.distributorPolicy?.imagesRequired"> *</template><input type="file" multiple accept="image/jpeg,image/png,image/webp" :disabled="disabled || saving" :aria-label="`Shipment ${labelIndex+1} receipt damage images`" @change="chooseImages" /></label>
             <p v-if="files.length" class="muted-copy">{{files.length}} image(s) ready to upload.</p>
             <p v-if="missingImages" class="receipt-error">Attach at least one image showing all damaged items as required by this distributor.</p>
             <p v-if="receiptQuantities && String(cases).trim()!=='' && !preview" class="receipt-error">Check the quantities. Damaged product must be included in the received total; documented returns or destruction must remain accounted for.</p>
             <div class="receipt-actions">
-                <button class="button button-secondary" type="button" :disabled="disabled || saving || (!evidenceRetry && ((receiptQuantities && !preview) || missingImages))" :aria-label="`${evidenceRetry?'Retry damage images':hasReceipt?'Save Receipt':'Confirm Receipt'} for shipment ${index+1}`" @click="submit">{{saving?'Saving…':evidenceRetry?'Retry Damage Images':hasReceipt?'Save Receipt':'Confirm Receipt'}}</button>
+                <button class="button button-secondary" type="button" :disabled="disabled || saving || (!evidenceRetry && ((receiptQuantities && !preview) || missingImages))" :aria-label="`${evidenceRetry?'Retry damage images':hasReceipt?'Save Receipt':'Confirm Receipt'} for shipment ${labelIndex+1}`" @click="submit">{{saving?'Saving…':evidenceRetry?'Retry Damage Images':hasReceipt?'Save Receipt':'Confirm Receipt'}}</button>
                 <button v-if="evidenceRetry" class="button button-ghost" type="button" :disabled="saving" @click="finishLater">Finish Later</button>
                 <button v-if="hasReceipt && !evidenceRetry" class="button button-ghost" type="button" :disabled="saving" @click="cancel">Cancel</button>
             </div>

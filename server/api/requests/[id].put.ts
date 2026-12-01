@@ -20,7 +20,7 @@ import {issueRequestLocalSurplus,syncRequestLocalSurplus} from '../../utils/requ
 import {shipmentFormulaKey} from '../../../shared/shipmentFormulas';
 export default defineEventHandler(async (event) => {
     const id = Number(getRouterParam(event, 'id'));
-    const updates = await readBody<Partial<RequestRecord> & {recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number};reviewDecision?:import('../../utils/submittedRequests').ReviewDecisionCommand;editMoreInfoMessage?:import('../../utils/submittedRequests').MoreInfoMessageEdit;reopenMoreInfo?:boolean;resolveMoreInfo?:boolean;moreInfoReply?:import('../../utils/submittedRequests').MoreInfoReply;moreInfoNote?:import('../../utils/submittedRequests').MoreInfoNoteCommand;requestMoreInfo?:{notes:string};confirmShipmentReceipt?:SimpleShipmentReceiptCommand;shipmentPolicy?:ShipmentPolicyCommand;reserveTransferIndex?:number;deleteShipmentIndex?:number;sendEtaShipmentIndex?:number;confirmShipmentReceipts?:ShipmentReceiptSelection[];shipmentIssue?:ShipmentIssueCommand;shipmentCases?:ShipmentCaseCommand}>(event);
+    const updates = await readBody<Partial<RequestRecord> & {recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number};reviewDecision?:import('../../utils/submittedRequests').ReviewDecisionCommand;editMoreInfoMessage?:import('../../utils/submittedRequests').MoreInfoMessageEdit;reopenMoreInfo?:boolean;resolveMoreInfo?:boolean;moreInfoReply?:import('../../utils/submittedRequests').MoreInfoReply;moreInfoNote?:import('../../utils/submittedRequests').MoreInfoNoteCommand;requestMoreInfo?:{notes:string};confirmShipmentReceipt?:SimpleShipmentReceiptCommand;shipmentPolicy?:ShipmentPolicyCommand;reserveTransferIndex?:number;deleteShipmentIndex?:number;deleteShipmentId?:string;sendEtaShipmentIndex?:number;sendEtaShipmentId?:string;confirmShipmentReceipts?:ShipmentReceiptSelection[];shipmentIssue?:ShipmentIssueCommand;shipmentCases?:ShipmentCaseCommand}>(event);
     const user = getSessionFromHeaders({ 'x-demo-user': getHeader(event, 'x-demo-user') });
     const env = event.context.cloudflare?.env as Partial<Env> | undefined;
     if (!env?.CDPHWIC) throw createError({ statusCode: 503, statusMessage: 'Request database unavailable.' });
@@ -62,10 +62,10 @@ export default defineEventHandler(async (event) => {
         const request=await authorizeRequestTransfer(env.CDPHWIC,previous,updates.shipmentDrafts??[],updates.reserveTransferIndex,user);
         updateRequestRecord(id,request);return {request};
     }
-    if(updates.deleteShipmentIndex!==undefined){
+    if(updates.deleteShipmentIndex!==undefined || updates.deleteShipmentId!==undefined){
         if(!isReviewer(user))throw createError({statusCode:403,statusMessage:'Only Admin or CDPH/WIC can delete shipments.'});
         if(updates.revision!==(previous.revision??0))throw createError({statusCode:409,statusMessage:'Shipment details changed. Reload the request before deleting a shipment.'});
-        const request=await deleteSubmittedShipment(env.CDPHWIC,previous,updates.deleteShipmentIndex,user.id);
+        const request=await deleteSubmittedShipment(env.CDPHWIC,previous,updates.deleteShipmentId??updates.deleteShipmentIndex!,user.id);
         updateRequestRecord(id,request);
         return {request};
     }
@@ -149,20 +149,20 @@ export default defineEventHandler(async (event) => {
             statusCode: 409,
             statusMessage: 'Use Edit submission to update the complete form before Admin/FPU opens it.',
         });
-    const {reviewDecision:_reviewDecision,approvedByName:_approvedByName,denialReason:_denialReason,editMoreInfoMessage:_editMoreInfoMessage,reopenMoreInfo:_reopenMoreInfo,resolveMoreInfo:_resolveMoreInfo,moreInfoReply:_moreInfoReply,moreInfoNote:_moreInfoNote,moreInfoRequests:_moreInfo,authorizationVersions:_authorizationVersions,requestMoreInfo:_requestMoreInfo,recordLocalSurplusIssue:_recordLocalSurplusIssue, confirmShipmentReceipt:_simpleReceipt, reserveTransferIndex:_reserveTransferIndex, deletedShipments:_deletedShipments, deleteShipmentIndex:_deleteShipmentIndex, prescriptionAttachment, openedAt, revision, shipmentPolicy:_policy, sendEtaShipmentIndex, confirmShipmentReceipts: _receiptSelection, shipmentIssue:_shipmentIssue, shipmentCases:_shipmentCases, originalApprovedCases:_originalApproval, ...safe } = updates;
+    const {reviewDecision:_reviewDecision,approvedByName:_approvedByName,denialReason:_denialReason,editMoreInfoMessage:_editMoreInfoMessage,reopenMoreInfo:_reopenMoreInfo,resolveMoreInfo:_resolveMoreInfo,moreInfoReply:_moreInfoReply,moreInfoNote:_moreInfoNote,moreInfoRequests:_moreInfo,authorizationVersions:_authorizationVersions,requestMoreInfo:_requestMoreInfo,recordLocalSurplusIssue:_recordLocalSurplusIssue, confirmShipmentReceipt:_simpleReceipt, reserveTransferIndex:_reserveTransferIndex, deletedShipments:_deletedShipments, deleteShipmentIndex:_deleteShipmentIndex, deleteShipmentId:_deleteShipmentId, prescriptionAttachment, openedAt, revision, shipmentPolicy:_policy, sendEtaShipmentIndex, sendEtaShipmentId, confirmShipmentReceipts: _receiptSelection, shipmentIssue:_shipmentIssue, shipmentCases:_shipmentCases, originalApprovedCases:_originalApproval, ...safe } = updates;
     if (!isReviewer(user) && (safe.receivedStatus==='received' || safe.status==='complete') && !requestShipments(previous).every(row=>shipmentFinished(previous,row)))
         throw createError({statusCode:409,statusMessage:'Select individual shipments to confirm receipt.'});
     if (safe.shipments) safe.shipments=safe.shipments.map(({receivedAt,receivedBy,receiptConfirmed,dispatched,receivedCases,receivedUnits,damagedUnits,dispositions,receiptCountHistory,replacedAt,replacedBy,replacementClosureNote,issue,deletedIssues,distributorPolicy,policyHistory,replacementBasis,replacementIssueId,...shipment})=>shipment);
     // Older clients also save plans through `shipments`; they must not bypass publication.
     if(safe.shipments){safe.shipmentDrafts=safe.shipments;delete safe.shipments;}
-    if (sendEtaShipmentIndex !== undefined && !isReviewer(user)) throw createError({statusCode:403,statusMessage:'Only Admin or CDPH/WIC can send shipment ETAs.'});
+    if ((sendEtaShipmentIndex !== undefined || sendEtaShipmentId !== undefined) && !isReviewer(user)) throw createError({statusCode:403,statusMessage:'Only Admin or CDPH/WIC can send shipment ETAs.'});
     if(safe.shipping!==undefined){
         if(!safe.shipping || typeof safe.shipping!=='object')throw createError({statusCode:400,statusMessage:'Complete the Shipping address.'});
         if(updates.revision!==(previous.revision??0))throw createError({statusCode:409,statusMessage:'Request details changed. Reload before saving Shipping.'});
         if(safe.shipping.clinicId)safe.shipping=await resolveShipping(env.CDPHWIC,user,previous.agencyId,safe.shipping,previous.shipping);
         else {safe.shipping=normalizeShipping(safe.shipping);const message=validateShipping(safe.shipping);if(message)throw createError({statusCode:400,statusMessage:message});}
     }
-    const request = await updateSubmittedRequest(env.CDPHWIC, previous, safe, !isReviewer(user) && changesForm, sendEtaShipmentIndex, user.id, undefined, shipmentFeatureFlags(useRuntimeConfig(event).public).quantityTracking);
+    const request = await updateSubmittedRequest(env.CDPHWIC, previous, safe, !isReviewer(user) && changesForm, sendEtaShipmentIndex, user.id, undefined, shipmentFeatureFlags(useRuntimeConfig(event).public).quantityTracking, sendEtaShipmentId);
     updateRequestRecord(id, request);
     return { request, demo: true };
 });

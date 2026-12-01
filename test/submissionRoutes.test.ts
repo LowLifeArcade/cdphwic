@@ -244,6 +244,20 @@ it('allows only reviewers to delete shipments and rejects stale delete commands'
  expect(result.request.shipments).toEqual([]);expect(result.request.deletedShipments![0]!.deletedBy).toBe(getDemoUser('internal').id);
  expect((await submittedRequest(event.db,1000998,getDemoUser('internal')))?.shipments).toEqual([]);
 });
+it('deletes the shipment selected by ID even when published and planned orders differ',async()=>{
+ const event=await fixture();event.identity='internal';
+ const {updateSubmittedRequest}=await import('../server/utils/submittedRequests');
+ const before=(await submittedRequest(event.db,1000998,getDemoUser('internal')))!;
+ const first={shipmentId:'first',eta:'2026-11-01',casesShipped:1,carrier:'ups' as const,trackingNumbers:['FIRST']};
+ const second={shipmentId:'second',eta:'2026-11-02',casesShipped:1,carrier:'fedex' as const,trackingNumbers:['SECOND']};
+ const published=await updateSubmittedRequest(event.db,before,{shipments:[second,first]});
+ const planned=await updateSubmittedRequest(event.db,published,{shipmentDrafts:[first,second]});
+ event.body={deleteShipmentId:'first',revision:planned.revision};
+ const result=await put(event as never);
+ expect(result.request.shipments!.map(row=>row.shipmentId)).toEqual(['second']);
+ expect(result.request.shipmentDrafts!.map(row=>row.shipmentId)).toEqual(['second']);
+ expect(result.request.deletedShipments![0]!.shipment.shipmentId).toBe('first');
+});
 it('uses simple receipt confirmation while quantity tracking is disabled',async()=>{
  const event=await fixture();
  const before=await submittedRequest(event.db,1000998,getDemoUser('agency'));
@@ -264,9 +278,25 @@ it('sends ETA without requiring hidden packaging fields when quantity tracking i
  await saveIssuance(event);
  vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:false}}));
  try{
-  const before=await submittedRequest(event.db,1000998,getDemoUser('agency'));
+  const {updateSubmittedRequest}=await import('../server/utils/submittedRequests');
+  const before=await updateSubmittedRequest(event.db,(await submittedRequest(event.db,1000998,getDemoUser('agency')))!,{status:'in_progress'});
   event.body={revision:before!.revision??0,shipmentDrafts:[{eta:'2026-11-01',casesShipped:0,carrier:'ups',trackingNumbers:['SIMPLE-ETA']}],sendEtaShipmentIndex:0};
   const saved=await put(event as never);expect(saved.request.shipments![0]!.etaSentAt).toBeTruthy();
+ }finally{vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:true,shipmentCaseReconciliation:true,shipmentPotentialOverDelivery:true}}));}
+});
+it('sends the selected planned shipment by ID through the request route',async()=>{
+ const event=await fixture();event.identity='internal';await saveIssuance(event);
+ vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:false}}));
+ try{
+  const before=await submittedRequest(event.db,1000998,getDemoUser('agency'));
+  event.body={revision:before!.revision??0,shipmentDrafts:[
+   {shipmentId:'planned-first',eta:'2026-11-20',casesShipped:1,carrier:'ups',trackingNumbers:['LATER']},
+   {shipmentId:'eta-ready',eta:'2026-11-10',casesShipped:2,carrier:'fedex',trackingNumbers:['READY']},
+  ],sendEtaShipmentId:'eta-ready'};
+  const saved=await put(event as never);
+  expect(saved.request.shipments).toMatchObject([{shipmentId:'eta-ready',eta:'2026-11-10',etaSentAt:expect.any(String)}]);
+  expect(saved.request.shipmentDrafts![0]!.etaSentAt).toBeUndefined();
+  expect(saved.request.status).toBe('in_progress');
  }finally{vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:true,shipmentCaseReconciliation:true,shipmentPotentialOverDelivery:true}}));}
 });
 async function saveIssuance(event:Awaited<ReturnType<typeof fixture>>){

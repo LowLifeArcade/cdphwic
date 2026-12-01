@@ -3,6 +3,7 @@ import {validateDistributor,snapshotDistributor,damageEvidenceNeeded} from '../s
 import {shipmentQuantities} from '../shared/shipmentQuantities';
 import {validateShipments} from '../shared/requestShipments';
 import {validateDamageImage} from '../shared/shipmentEvidence';
+import {shipmentReceiptKey} from '../shared/shipmentReceipts';
 const profile={id:'d1',name:'Example Distributor',revision:2,labelsRequired:true,imagesRequired:true,replacementBasis:'units' as const,instructions:'Send labels only.'};
 it('validates named distributors and explicit requirements',()=>{
  expect(validateDistributor(profile)).toBe('');expect(validateDistributor({...profile,name:''})).toBeTruthy();expect(validateDistributor({...profile,labelsRequired:'yes' as never})).toBeTruthy();
@@ -11,6 +12,16 @@ it('snapshots profiles without inventing defaults for legacy suppliers',()=>{
  expect(snapshotDistributor(profile)).toMatchObject({distributorId:'d1',distributorName:profile.name,revision:2,labelsRequired:true});
  expect(snapshotDistributor(undefined)).toBeUndefined();const policy=snapshotDistributor(profile)!;profile.instructions='Changed';expect(policy.instructions).toBe('Send labels only.');
  expect(damageEvidenceNeeded({issue:{type:'missing'}} as never)).toBe(false);expect(damageEvidenceNeeded({damagedUnits:2} as never)).toBe(true);
+});
+it('applies a distributor exception to the selected shipment ID when its published index differs',async()=>{
+ const {applyShipmentPolicy}=await import('../shared/shipmentPolicy');
+ const policy=snapshotDistributor(profile)!;
+ const first={shipmentId:'first',eta:'2026-11-01',casesShipped:1,carrier:'ups' as const,trackingNumbers:['FIRST'],distributorPolicy:policy};
+ const second={shipmentId:'second',eta:'2026-11-02',casesShipped:1,carrier:'fedex' as const,trackingNumbers:['SECOND'],distributorPolicy:policy};
+ const request={id:9989,agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Example',status:'in_progress',shipments:[second,first]} as import('../shared/domain').RequestRecord;
+ const updates=applyShipmentPolicy(request,{shipmentId:'first',index:0,key:shipmentReceiptKey(first),expectedPolicy:JSON.stringify(policy),policy:{...policy,labelsRequired:false},reason:'Labels waived'},200);
+ expect(updates.shipments![0]!.distributorPolicy!.labelsRequired).toBe(true);
+ expect(updates.shipments![1]!.distributorPolicy!.labelsRequired).toBe(false);
 });
 it('counts planned loose-unit replacements and enforces whole-case policies',()=>{
  const row={eta:'2026-11-01',casesShipped:0,looseUnitsShipped:2,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['A'],replacementBasis:'units' as const};

@@ -1,6 +1,20 @@
 import type { RequestRecord } from './domain';
 export type RequestShipment = NonNullable<RequestRecord['shipments']>[number];
 export const blankShipment = (): RequestShipment => ({eta:'',casesShipped:0,carrier:'fedex',trackingNumbers:[]});
+export function ensureShipmentIds(rows:RequestShipment[],previous:RequestShipment[]=[]):RequestShipment[] {
+    return rows.map((row,index)=>{
+        const knownId=row.shipmentId?previous.find(candidate=>candidate.shipmentId===row.shipmentId)?.shipmentId:undefined;
+        return {...row,shipmentId:knownId??previous[index]?.shipmentId??row.shipmentId??crypto.randomUUID()};
+    });
+}
+export function matchingShipment(row:RequestShipment,index:number,candidates:RequestShipment[]):RequestShipment|undefined {
+    if(!row.shipmentId)return candidates[index];
+    return candidates.find(candidate=>candidate.shipmentId===row.shipmentId)??(!candidates[index]?.shipmentId?candidates[index]:undefined);
+}
+export function resolveShipmentIndex(rows:RequestShipment[],shipmentId?:string,index?:number):number {
+    if(shipmentId!==undefined)return rows.findIndex(row=>row.shipmentId===shipmentId);
+    return Number.isSafeInteger(index)&&index!>=0&&index!<rows.length?index!:-1;
+}
 export function hasShipmentDetails(row:Partial<RequestShipment>):boolean {
     return !!(
         row.shipmentFormula || row.shipmentSource || row.sourceAgencyId || row.sourceAgencyName?.trim() ||

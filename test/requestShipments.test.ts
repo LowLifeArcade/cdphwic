@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { blankShipment, hasShipmentDetails, requestShipments, shipmentUpdates, validateShipments } from '../shared/requestShipments';
+import { blankShipment, ensureShipmentIds, hasShipmentDetails, requestShipments, shipmentUpdates, validateShipments } from '../shared/requestShipments';
 
 it('distinguishes empty shipment placeholders from transfer and distributor rows', () => {
     expect(hasShipmentDetails(blankShipment())).toBe(false);
@@ -36,6 +36,22 @@ it('accepts zero loose units without a case size and explains missing packaging 
     expect(validateShipments([{ ...row, looseUnitsShipped: 2 }])).toContain('Enter Units per Case');
     expect(validateShipments([{ ...row, unitsPerCase: 6, looseUnitsShipped: 2 }])).toBe('');
     expect(validateShipments([{ ...row, unitsPerCase: 6, looseUnitsShipped: 6 }])).toContain('must be fewer');
+});
+
+it('assigns IDs only to shipment rows that do not already have an immutable ID', () => {
+    const rows = ensureShipmentIds([
+        { eta: '', casesShipped: 0, carrier: 'ups', trackingNumbers: [], shipmentId: 'existing-id' },
+        { eta: '', casesShipped: 0, carrier: 'fedex', trackingNumbers: [] },
+    ]);
+    expect(rows[0]!.shipmentId).toBe('existing-id');
+    expect(rows[1]!.shipmentId).toMatch(/^[\da-f-]{36}$/i);
+});
+it('retains known IDs when the input draft order differs from published order',()=>{
+    const rows=ensureShipmentIds(
+        [{eta:'',casesShipped:0,carrier:'ups',trackingNumbers:[],shipmentId:'second'},{eta:'',casesShipped:0,carrier:'fedex',trackingNumbers:[],shipmentId:'first'}],
+        [{eta:'',casesShipped:0,carrier:'ups',trackingNumbers:[],shipmentId:'first'},{eta:'',casesShipped:0,carrier:'fedex',trackingNumbers:[],shipmentId:'second'}],
+    );
+    expect(rows.map(row=>row.shipmentId)).toEqual(['second','first']);
 });
 
 it('persists both shipment sets and rejects incomplete shipped records at the server boundary', async () => {

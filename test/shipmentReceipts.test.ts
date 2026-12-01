@@ -1,6 +1,7 @@
 import {receiptQuantityKey} from '../shared/shipmentQuantities';
 import {expect,it} from 'vitest';
 import {confirmShipmentReceipts,shipmentReceiptKey,shipmentReceived,canConfirmShipment,allActiveShipmentsReceived} from '../shared/shipmentReceipts';
+import {preserveShipmentReceipts} from '../shared/shipmentReceipts';
 import {filterAndSortRequests,deliveryCategory} from '../shared/requestListFilters';
 import type {RequestRecord} from '../shared/domain';
 const sample = (): RequestRecord => ({id:9050,agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Formula',status:'shipped',shipments:[{eta:'2026-11-01',casesShipped:2,carrier:'ups',trackingNumbers:['A']},{eta:'2026-11-03',casesShipped:3,carrier:'fedex',trackingNumbers:['B']}]});
@@ -24,6 +25,15 @@ it('records only selected shipments and completes only after all are received',(
     expect(last.status).toBe('complete'); expect(last.receivedStatus).toBe('received');
     expect(last.shipments![0]!.receivedAt).toBe('2026-11-01T10:00:00Z');
     expect(deliveryCategory(last)).toBe('received');
+});
+it('confirms a shipment by ID when its publication index differs from its planned index',()=>{
+    const request=sample();
+    const second={...request.shipments![0]!,shipmentId:'second'};
+    const first={...request.shipments![1]!,shipmentId:'first'};
+    request.shipments=[second,first];
+    const update=confirmShipmentReceipts(request,[{shipmentId:'first',index:0,key:shipmentReceiptKey(first),receivedCases:first.casesShipped,expectedReceipt:receiptQuantityKey(first)}],100,'2026-11-04T10:00:00Z');
+    expect(update.shipments![0]!.receivedAt).toBeUndefined();
+    expect(update.shipments![1]!.receivedAt).toBe('2026-11-04T10:00:00Z');
 });
 it('rejects empty, changed, invalid, and unsent selections',()=>{
     const request=sample(); const key=shipmentReceiptKey(request.shipments![0]!);
@@ -75,6 +85,14 @@ it('preserves receipts when an older staff screen saves shipment details',async(
     expect(saved.shipments![0]!.receivedAt).toBe(confirmed.shipments![0]!.receivedAt);
     const changed=structuredClone(old.shipments!);changed[0]!.trackingNumbers=['replacement'];
     await expect(updateSubmittedRequest(db,saved,{shipments:changed})).rejects.toMatchObject({statusCode:409});
+});
+it('preserves receipt history by shipment ID when publication order differs from plan order',()=>{
+    const second={shipmentId:'second',eta:'2026-11-03',casesShipped:2,carrier:'fedex' as const,trackingNumbers:['SECOND'],etaSentAt:'2026-11-01',receiptConfirmed:true,receivedAt:'2026-11-04',receivedCases:2};
+    const first={shipmentId:'first',eta:'2026-11-01',casesShipped:1,carrier:'ups' as const,trackingNumbers:['FIRST'],etaSentAt:'2026-10-30'};
+    const request={...sample(),shipments:[second,first]};
+    const plannedOrder=[{...first},{...second,receiptConfirmed:undefined,receivedAt:undefined,receivedCases:undefined}];
+    const preserved=preserveShipmentReceipts(request,plannedOrder);
+    expect(preserved.map(row=>[row.shipmentId,row.receivedCases])).toEqual([['first',undefined],['second',2]]);
 });
 it('does not copy receipt confirmation to an identical but unreceived shipment',async()=>{
     const {surplusDb}=await import('./helpers/surplusDb');

@@ -12,6 +12,15 @@ it('deletes one published shipment and corresponding draft while archiving its s
  expect(next.deletedShipments![0]).toMatchObject({shipment:row('B'),draft:{eta:'2026-11-05'},deletedBy:200,deletedAt:'2026-10-30T12:00:00Z'});
  expect(source.shipments).toHaveLength(2);
 });
+it('deletes a shipment by ID across publication and planned orderings',()=>{
+ const first={...row('FIRST'),shipmentId:'first'};
+ const second={...row('SECOND'),shipmentId:'second'};
+ const source={...base(),shipments:[second,first],shipmentDrafts:[first,second,{...row('PRIVATE'),shipmentId:'private'}]};
+ const next={...source,...applyShipmentDeletion(source,'first',200)};
+ expect(next.shipments!.map(item=>item.shipmentId)).toEqual(['second']);
+ expect(next.shipmentDrafts!.map(item=>item.shipmentId)).toEqual(['second','private']);
+ expect(next.deletedShipments![0]!.shipment.shipmentId).toBe('first');
+});
 it('deletes a saved private draft without publishing it or changing published totals',()=>{
  const source=base();const updates=applyShipmentDeletion(source,2,200);
  expect(updates.shipmentDrafts).toHaveLength(2);expect(updates.shipments).toBeUndefined();expect(updates.status).toBeUndefined();

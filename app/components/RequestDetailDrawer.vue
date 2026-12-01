@@ -154,6 +154,14 @@ const displayedShipmentRows=computed(()=>{
     return rows.flatMap((shipment,index)=>hasShipmentDetails(shipment)?[{shipment,index,displayIndex:0}]:[])
         .map((row,displayIndex)=>({...row,displayIndex}));
 });
+function publishedShipmentForDisplay(shipment:RequestShipment,index:number):RequestShipment|undefined {
+    const rows=requestShipments(props.request??{});
+    return shipment.shipmentId?rows.find(candidate=>candidate.shipmentId===shipment.shipmentId):rows[index];
+}
+function publishedShipmentIndex(shipment:RequestShipment,index:number):number {
+    const rows=requestShipments(props.request??{});
+    return shipment.shipmentId?rows.findIndex(candidate=>candidate.shipmentId===shipment.shipmentId):index;
+}
 const reviewDetailsExpanded=ref(true);
 watch([()=>props.request?.id,canCollapseReviewDetails],()=>{reviewDetailsExpanded.value=!canCollapseReviewDetails.value;},{immediate:true});
 function selectMoreInfoReplyFiles(noteId:string,event:Event){const input=event.target as HTMLInputElement;const files=Array.from(input.files??[]);input.value='';const existing=moreInfoReplyFiles.value[noteId]??[];if(existing.length+files.length>5){moreInfoNotice.value='Attach up to five files per response.';return;}if(files.some(file=>file.size>10*1024*1024)){moreInfoNotice.value='Each file must be 10 MB or smaller.';return;}if(files.some(file=>!['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type))){moreInfoNotice.value='Use PDF, JPG, PNG, or WEBP files.';return;}moreInfoReplyFiles.value={...moreInfoReplyFiles.value,[noteId]:[...existing,...files]};moreInfoNotice.value='';}
@@ -246,7 +254,7 @@ async function clearIssuanceTransfer(index:number){
  const row=draft.shipments?.[index];if(!row)return;
  if(!row.transferId){draft.shipments?.splice(index,1);return;}
  if(row.transferStatus!=='reserved')return;
- await save({deleteShipmentIndex:index});
+ await save({deleteShipmentIndex:index,deleteShipmentId:row.shipmentId});
  if(error.value){issuanceTransferMessage.value=error.value;return;}
  await refreshTransferStock();
 }
@@ -409,7 +417,7 @@ async function saveDistributorOrder(formulaIndex: number, selection: { distribut
         : { failed: false, message: 'Planned order saved. Open Shipping when you’re ready to send the ETA.' };
 }
 
-async function save(updates: Partial<RequestRecord> & {reserveTransferIndex?:number;deleteShipmentIndex?:number;sendEtaShipmentIndex?:number;confirmShipmentReceipts?:ShipmentReceiptSelection[];recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number}} = draft, applySavedDraft?: (request: RequestRecord) => void) {
+async function save(updates: Partial<RequestRecord> & {reserveTransferIndex?:number;deleteShipmentIndex?:number;deleteShipmentId?:string;sendEtaShipmentIndex?:number;sendEtaShipmentId?:string;confirmShipmentReceipts?:ShipmentReceiptSelection[];recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number}} = draft, applySavedDraft?: (request: RequestRecord) => void) {
     if (!props.request) {
         return;
     }
@@ -642,7 +650,7 @@ async function confirmDeleteShipment(){
     if(index>=savedCount){
         draft.shipments?.splice(index,1);
     }else{
-        await save({deleteShipmentIndex:index});
+        await save({deleteShipmentIndex:index,deleteShipmentId:draft.shipments?.[index]?.shipmentId});
         if(error.value)return;
     }
     deletingShipmentIndex.value=null;
@@ -693,8 +701,9 @@ async function saveShipments(index?: number) {
         sendingEtaIndex.value = null;
         return;
     }
-    const wasPublished=index!==undefined && !!requestShipments(props.request??{})[index]?.etaSentAt;
-    await save({shipmentDrafts:rows, ...(index === undefined ? {} : {sendEtaShipmentIndex:index})});
+    const selected= index===undefined?undefined:rows[index];
+    const wasPublished=!!selected&&!!publishedShipmentForDisplay(selected,index!)?.etaSentAt;
+    await save({shipmentDrafts:rows, ...(index === undefined ? {} : {sendEtaShipmentIndex:index,sendEtaShipmentId:selected?.shipmentId})});
     if (error.value && index !== undefined && requestId !== undefined) showEtaSendError(requestId, index, error.value);
     shippingSaveStatus.value = index === undefined ? (error.value ? 'failed' : 'saved') : 'idle';
     if(!error.value && index!==undefined)shipmentPublishNotice.value={index,updated:wasPublished};
@@ -1054,9 +1063,9 @@ async function saveAgencyUpdate() {
                     </div>
                     <p v-if="canStaffEdit && shipment.transferId && shipment.transferStatus==='reserved'" :class="{ 'transfer-awaiting-confirmation': !shipment.transferStockConfirmedAt }" role="status">{{shipment.transferStockConfirmedAt?'✓ Sending agency confirmed product availability. Provide the shipping labels and send shipping details.':'Awaiting confirmation that the sending Local Agency physically has the reserved product.'}}</p>
                     <TransferShippingLabels v-if="shipment.transferId" :transfer-id="shipment.transferId" :can-upload="canStaffEdit" :allow-upload="shipment.transferStatus==='reserved' && !!shipment.transferStockConfirmedAt" @ready="transferLabelsReady[shipment.transferId!]= $event" />
-                    <ShipmentReceiptPanel :key="`receipt-${request.id}-${index}`" v-if="requestShipments(request)[index]" :request="request" :shipment="requestShipments(request)[index]!" :index="index" :can-confirm="canRepEdit" @editing="value=>receiptEditors[index]=value" :catalog-units-per-case="shipmentCatalogSize(requestShipments(request)[index]!)" :disabled="saving" @updated="applyShipmentIssueResult" />
-                    <ShipmentCasePanel :key="`cases-${request.id}-${index}`" v-if="shipmentFeatures.quantityTracking && requestShipments(request)[index] && (!canStaffEdit || shipmentReceiptKey(shipment)===shipmentReceiptKey(requestShipments(request)[index]!))" :request="request" :shipment="requestShipments(request)[index]!" :index="index" :can-manage="canStaffEdit" :disabled="saving" @updated="applyShipmentIssueResult" />
-                    <ShipmentIssuePanel :key="`${request.id}-${index}`" v-if="requestShipments(request)[index] && (!canStaffEdit || shipmentReceiptKey(shipment)===shipmentReceiptKey(requestShipments(request)[index]!))" :request="request" :shipment="requestShipments(request)[index]!" :index="index" :can-report="canRepEdit" :receipt-editing="!!receiptEditors[index]" :catalog-units-per-case="shipmentCatalogSize(requestShipments(request)[index]!)" :disabled="saving" @updated="applyShipmentIssueResult" />
+                    <ShipmentReceiptPanel :key="`receipt-${request.id}-${shipment.shipmentId??index}`" v-if="publishedShipmentForDisplay(shipment,index)" :request="request" :shipment="publishedShipmentForDisplay(shipment,index)!" :shipment-id="shipment.shipmentId" :index="publishedShipmentIndex(shipment,index)" :display-index="displayIndex" :can-confirm="canRepEdit" @editing="value=>receiptEditors[index]=value" :catalog-units-per-case="shipmentCatalogSize(publishedShipmentForDisplay(shipment,index)!)" :disabled="saving" @updated="applyShipmentIssueResult" />
+                    <ShipmentCasePanel :key="`cases-${request.id}-${shipment.shipmentId??index}`" v-if="shipmentFeatures.quantityTracking && publishedShipmentForDisplay(shipment,index) && (!canStaffEdit || shipmentReceiptKey(shipment)===shipmentReceiptKey(publishedShipmentForDisplay(shipment,index)!))" :request="request" :shipment="publishedShipmentForDisplay(shipment,index)!" :shipment-id="shipment.shipmentId" :index="publishedShipmentIndex(shipment,index)" :display-index="displayIndex" :can-manage="canStaffEdit" :disabled="saving" @updated="applyShipmentIssueResult" />
+                    <ShipmentIssuePanel :key="`${request.id}-${shipment.shipmentId??index}`" v-if="publishedShipmentForDisplay(shipment,index) && (!canStaffEdit || shipmentReceiptKey(shipment)===shipmentReceiptKey(publishedShipmentForDisplay(shipment,index)!))" :request="request" :shipment="publishedShipmentForDisplay(shipment,index)!" :shipment-id="shipment.shipmentId" :index="publishedShipmentIndex(shipment,index)" :display-index="displayIndex" :can-report="canRepEdit" :receipt-editing="!!receiptEditors[index]" :catalog-units-per-case="shipmentCatalogSize(publishedShipmentForDisplay(shipment,index)!)" :disabled="saving" @updated="applyShipmentIssueResult" />
                     <div v-if="shipment.shipmentSource==='agency'" class="shipping-save-action">
 
                         <template v-if="canStaffEdit && shipment.transferId && shipment.transferStatus==='reserved'">
@@ -1076,7 +1085,7 @@ async function saveAgencyUpdate() {
                         <button class="button button-secondary" type="button" :disabled="saving" :aria-label="`${shipment.etaSentAt?(editingShipmentPlan(shipment,index)?'Send Update':'Edit ETA'):'Send ETA'} for shipment ${displayIndex+1}`" @click="editOrSendEta(index)">{{ sendingEtaIndex === index ? 'Sending…' : shipment.etaSentAt ? (editingShipmentPlan(shipment,index)?'Send Update':'Edit ETA') : 'Send ETA' }}</button>
                         <button v-if="shipment.etaSentAt && editingShipmentPlan(shipment,index)" class="button button-ghost" type="button" :disabled="saving" :aria-label="`Cancel ETA edit for shipment ${displayIndex+1}`" @click="cancelEtaEdit(index)">Cancel</button>
                         <button v-if="canStaffEdit && canDeleteShipment({...request,shipmentDrafts:draft.shipments},index)" type="button" class="text-button" :disabled="saving" :aria-label="`Delete Shipment ${displayIndex+1}`" @click="confirmShipmentDeletion(index)">Delete Shipment</button>
-                        <span v-if="!shipment.etaSentAt" class="save-feedback" role="status">Draft · Not sent</span><span v-else-if="!shipmentHasUnsentChanges(shipment,requestShipments(request)[index])" class="shipment-sent-status" role="status"><span aria-hidden="true">✓</span> {{shipmentPublishNotice?.index===index && shipmentPublishNotice.updated ? 'Update Sent' : 'ETA Sent'}}</span>
+                        <span v-if="!shipment.etaSentAt" class="save-feedback" role="status">Draft · Not sent</span><span v-else-if="!shipmentHasUnsentChanges(shipment,publishedShipmentForDisplay(shipment,index))" class="shipment-sent-status" role="status"><span aria-hidden="true">✓</span> {{shipmentPublishNotice?.index===index && shipmentPublishNotice.updated ? 'Update Sent' : 'ETA Sent'}}</span>
                     </div>
                     <p v-if="etaSendError?.requestId === request.id && etaSendError.index === index" class="form-error" role="alert">{{ etaSendError.message }}</p>
                     </fieldset>

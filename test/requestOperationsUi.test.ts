@@ -24,6 +24,23 @@ describe('request operations UI', () => {
         expect(drawer).toContain('`Shipment ${displayIndex + 1}`');
         expect(drawer).not.toContain('!!props.request.shipmentDrafts?.length');
     });
+    it('joins shipment actions by ID while keeping planned order for display',()=>{
+        expect(drawer).toContain('function publishedShipmentForDisplay(');
+        expect(drawer).toContain('candidate.shipmentId===shipment.shipmentId');
+        expect(drawer).toContain('sendEtaShipmentId:selected?.shipmentId');
+        expect(drawer).toContain(':shipment-id="shipment.shipmentId"');
+        expect(drawer).not.toContain(':shipment="requestShipments(request)[index]!"');
+    });
+    it('sends stable shipment IDs with receipt, issue, case, and evidence actions',()=>{
+        const receipt=readFileSync(new URL('../app/components/ShipmentReceiptPanel.vue', import.meta.url), 'utf8');
+        const issue=readFileSync(new URL('../app/components/ShipmentIssuePanel.vue', import.meta.url), 'utf8');
+        const cases=readFileSync(new URL('../app/components/ShipmentCasePanel.vue', import.meta.url), 'utf8');
+        const evidence=readFileSync(new URL('../app/components/ShipmentEvidencePanel.vue', import.meta.url), 'utf8');
+        expect(receipt).toContain('props.shipmentId?{shipmentId:props.shipmentId}');
+        expect(issue).toContain('props.shipmentId?{shipmentId:props.shipmentId}');
+        expect(cases).toContain('props.shipmentId?{shipmentId:props.shipmentId}');
+        expect(evidence).toContain('body.append(\'shipmentId\',props.shipmentId)');
+    });
     it('shows On Hand reserved units only from the saved request',()=>{
         expect(drawer).toContain('savedLocalSurplusTotal(formulaIndex)');
         expect(drawer).not.toContain('v-if="assignedUnits(authorization)>0" class="muted-copy local-surplus-reserved-summary"');

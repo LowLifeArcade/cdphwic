@@ -27,10 +27,10 @@ it('keeps shipment drafts private and publishes only the selected update',async(
  const sent=await updateSubmittedRequest(db,base,{shipments:[row]},false,0);
  const drafts=[{...sent.shipments![0]!,eta:'2026-11-06'},{...row,eta:'',trackingNumbers:[]}];
  const saved=await updateSubmittedRequest(db,sent,{shipmentDrafts:drafts});
- expect(saved.shipments).toEqual(sent.shipments);
+ expect(saved.shipments).toMatchObject(sent.shipments);
  expect(saved.eta).toBe('2026-11-01');
  expect(saved.status).toBe(sent.status);
- expect(saved.shipmentDrafts).toEqual(drafts);
+ expect(saved.shipmentDrafts).toMatchObject(drafts);
  const published=await updateSubmittedRequest(db,saved,{shipmentDrafts:drafts},false,0);
  expect(published.shipments![0]!.eta).toBe('2026-11-06');
  expect(published.shipments).toHaveLength(1);
@@ -43,6 +43,51 @@ it('saves an incomplete new draft without creating a published shipment or chang
  const saved=await updateSubmittedRequest(db,base,{shipmentDrafts:[{eta:'',casesShipped:0,carrier:'ups',trackingNumbers:[]}]});
  expect(saved.shipments).toBeUndefined();expect(saved.status).toBe('in_progress');expect(saved.eta).toBeUndefined();
  await expect(updateSubmittedRequest(db,saved,{shipmentDrafts:saved.shipmentDrafts},false,0)).rejects.toMatchObject({statusCode:400});
+});
+it('assigns shipment IDs when plans are first saved and preserves them on later saves',async()=>{
+ const {db}=surplusDb();
+ const base=await ensureSubmittedRequest(db,{id:9985,submissionId:'stable-shipment-id-save',agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Example',status:'in_progress'});
+ const plans=[{eta:'',casesShipped:0,carrier:'ups' as const,trackingNumbers:[]},{eta:'',casesShipped:0,carrier:'fedex' as const,trackingNumbers:[]}];
+ const saved=await updateSubmittedRequest(db,base,{shipmentDrafts:plans});
+ const ids=saved.shipmentDrafts!.map(row=>row.shipmentId);
+ expect(ids.every(id=>typeof id==='string'&&id.length>0)).toBe(true);
+ const revised=await updateSubmittedRequest(db,saved,{shipmentDrafts:saved.shipmentDrafts!.map((row,index)=>({...row,supplier:`Supplier ${index+1}`}))});
+ expect(revised.shipmentDrafts!.map(row=>row.shipmentId)).toEqual(ids);
+});
+it('matches draft rows to published shipments by ID while keeping planned display order',async()=>{
+ const {staffShipmentRows}=await import('../shared/shipmentPublishing');
+ const rows=staffShipmentRows({id:9986,productName:'Example',shipments:[
+  {shipmentId:'second',eta:'2026-11-20',etaSentAt:'2026-11-15T10:00:00Z',casesShipped:2,carrier:'ups',trackingNumbers:['SECOND']},
+  {shipmentId:'first',eta:'2026-11-10',etaSentAt:'2026-11-05T10:00:00Z',casesShipped:1,carrier:'fedex',trackingNumbers:['FIRST']},
+ ],shipmentDrafts:[
+  {shipmentId:'first',eta:'2026-11-10',etaSentAt:undefined,casesShipped:1,carrier:'fedex',trackingNumbers:['FIRST']},
+  {shipmentId:'second',eta:'2026-11-20',etaSentAt:undefined,casesShipped:2,carrier:'ups',trackingNumbers:['SECOND']},
+ ]});
+ expect(rows.map(row=>[row.shipmentId,row.etaSentAt])).toEqual([
+  ['first','2026-11-05T10:00:00Z'],
+  ['second','2026-11-15T10:00:00Z'],
+ ]);
+});
+it('sends planned shipments in ETA-ready order without publishing the remaining draft',async()=>{
+ const {withoutShipmentDrafts,staffShipmentRows}=await import('../shared/shipmentPublishing');
+ const {db}=surplusDb();
+ const base=await ensureSubmittedRequest(db,{id:9987,submissionId:'out-of-order-eta-publication',agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Example',status:'in_progress'});
+ const saved=await updateSubmittedRequest(db,base,{shipmentDrafts:[
+  {eta:'2026-11-20',casesShipped:1,unitsPerCase:6,carrier:'ups',trackingNumbers:['LATER']},
+  {eta:'2026-11-10',casesShipped:2,unitsPerCase:6,carrier:'fedex',trackingNumbers:['READY-FIRST']},
+ ]});
+ const [plannedFirst,etaReady]=saved.shipmentDrafts!;
+ const secondSent=await updateSubmittedRequest(db,saved,{shipmentDrafts:saved.shipmentDrafts},false,undefined,3,undefined,false,etaReady!.shipmentId);
+ expect(secondSent.shipments).toMatchObject([{shipmentId:etaReady!.shipmentId,eta:'2026-11-10',etaSentAt:expect.any(String)}]);
+ expect(secondSent.shipmentDrafts![0]!.etaSentAt).toBeUndefined();
+ expect(secondSent.status).toBe('in_progress');
+ expect(withoutShipmentDrafts(secondSent)).not.toHaveProperty('shipmentDrafts');
+ expect(withoutShipmentDrafts(secondSent).shipments).toHaveLength(1);
+ const firstSent=await updateSubmittedRequest(db,secondSent,{shipmentDrafts:secondSent.shipmentDrafts},false,undefined,3,undefined,false,plannedFirst!.shipmentId);
+ expect(firstSent.shipments!.map(row=>row.shipmentId)).toEqual([etaReady!.shipmentId,plannedFirst!.shipmentId]);
+ expect(firstSent.shipments!.every(row=>row.etaSentAt)).toBe(true);
+ expect(firstSent.status).toBe('shipped');
+ expect(staffShipmentRows(firstSent).map(row=>row.shipmentId)).toEqual([plannedFirst!.shipmentId,etaReady!.shipmentId]);
 });
 it('does not persist the response-only anticipated shipment count',async()=>{
  const {db}=surplusDb();
@@ -59,7 +104,7 @@ it('saves a formula-specific distributor order plan without publishing an ETA or
  const request=await ensureSubmittedRequest(db,{id:9976,submissionId:'distributor-order-plan',agencyId:10,agencyMemberId:100,participantName:'Example',...first,requestedFormulas:[{...first,ouncesPrescribed:24},{...second,ouncesPrescribed:24}],status:'in_progress',shipments:[published]});
  const planned={shipmentSource:'distributor' as const,shipmentFormula:second,distributorId:'test-distributor',supplier:'Test Distributor',eta:'',casesShipped:2,unitsPerCase:6,carrier:'fedex' as const,trackingNumbers:[]};
  const updated=await updateSubmittedRequest(db,request,{shipmentDrafts:[published,planned]});
- expect(updated.shipments).toEqual(request.shipments);
+ expect(updated.shipments).toMatchObject(request.shipments);
  expect(updated.status).toBe(request.status);
  expect(updated.shipmentDrafts?.[1]).toMatchObject(planned);
  expect(updated.shipmentDrafts?.[1]?.etaSentAt).toBeUndefined();
@@ -114,7 +159,7 @@ it('moves sent ETAs to Shipped and completes only after every shipment is fully 
   const plans=Array.from({length:count},(_,index)=>({eta:`2026-11-${10+index}`,casesShipped:2,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:[`SYNTHETIC-${index}`]}));
   for(let index=0;index<count;index++){
    request=await updateSubmittedRequest(db,request,{shipmentDrafts:plans.map((plan,i)=>({...request.shipmentDrafts?.[i],...plan}))},false,index,3,undefined,false);
-   expect(request.status).toBe('shipped');
+   expect(request.status).toBe(index===count-1?'shipped':'in_progress');
   }
   for(let index=0;index<count;index++){
    const row=request.shipments![index]!;

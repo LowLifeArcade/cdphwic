@@ -11,6 +11,15 @@ it('confirms receipt without inventing case or unit counts',()=>{
  expect(next.shipments![0]!.receivedCases).toBeUndefined();expect(next.shipments![0]!.receivedUnits).toBeUndefined();
  expect(shipmentReceived(next,next.shipments![0]!)).toBe(true);expect(next.status).toBe('complete');
 });
+it('confirms the matching shipment ID when its displayed and published indexes differ',()=>{
+ const request=fixture();
+ const first={...request.shipments![0]!,shipmentId:'first'};
+ const second={...request.shipments![0]!,shipmentId:'second',eta:'2026-11-02',carrier:'fedex' as const,trackingNumbers:['B']};
+ request.shipments=[second,first];
+ const next=confirmSimpleShipmentReceipt(request,{...command(request),shipmentId:'first',index:0,key:shipmentReceiptKey(first),expectedReceipt:receiptQuantityKey(first),expectedIssue:JSON.stringify(first.issue??null)},100);
+ expect(next.shipments![0]!.receiptConfirmed).toBeUndefined();
+ expect(next.shipments![1]!.receiptConfirmed).toBe(true);
+});
 it('reports damage without quantities and retains the same issue on correction',()=>{
  let r=fixture();r={...r,...confirmSimpleShipmentReceipt(r,{...command(r),damaged:true,issueNotes:'Damaged packaging'},100)};
  expect(r.shipments![0]!.issue).toMatchObject({type:'damaged',notes:'Damaged packaging'});

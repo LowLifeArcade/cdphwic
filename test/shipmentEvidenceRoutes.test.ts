@@ -16,4 +16,22 @@ async function fixture(){const {db}=surplusDb();const objects=new Map();const bu
 it('accepts private agency images, preserves inventory and retains access through deleted issue audit',async()=>{const event=await fixture();const result=await upload(event as never);expect(result.request.shipments![0]!.receivedUnits).toBeUndefined();const image=result.request.shipments![0]!.issue!.images![0]!;event.imageId=image.id;expect(await read(event as never)).toBeTruthy();const deleted=await updateSubmittedShipmentIssue(event.db,result.request,{index:0,key:shipmentReceiptKey(result.request.shipments![0]!),expectedIssue:shipmentIssueKey(result.request.shipments![0]!),action:'delete'},100);expect(deleted.shipments![0]!.deletedIssues).toHaveLength(1);expect(await read(event as never)).toBeTruthy();});
 it('rejects unauthorized uploads and stale images without leaving orphan objects',async()=>{const event=await fixture();event.identity='internal';await expect(upload(event as never)).rejects.toMatchObject({statusCode:403});expect(event.bucket.put).not.toHaveBeenCalled();event.identity='agency';await labels(event as never);await expect(upload(event as never)).rejects.toMatchObject({statusCode:409});expect(event.bucket.put).not.toHaveBeenCalled();event.imageId='unknown';await expect(read(event as never)).rejects.toMatchObject({statusCode:404});});
 it('requires label date/reference and prevents Local Agency distributor edits',async()=>{const event=await fixture();event.body.reference='';await expect(labels(event as never)).rejects.toMatchObject({statusCode:400});await expect(saveProfile(event as never)).rejects.toMatchObject({statusCode:403});});
+it('records label evidence against the shipment ID when publication order differs',async()=>{
+ const event=await fixture();
+ const {updateSubmittedRequest}=await import('../server/utils/submittedRequests');
+ const first={...event.record.shipments![0]!,shipmentId:'first'};
+ const second={shipmentId:'second',eta:'2026-11-02',casesShipped:1,carrier:'fedex' as const,trackingNumbers:['SECOND']};
+ const saved=await updateSubmittedRequest(event.db,event.record,{shipments:[first,second]});
+ const reported=await updateSubmittedShipmentIssue(event.db,saved,{shipmentId:'second',index:1,key:shipmentReceiptKey(saved.shipments![1]!),expectedIssue:shipmentIssueKey(saved.shipments![1]!),action:'report',type:'missing',notes:'Missing'},100);
+ const expectedIssue=shipmentIssueKey(reported.shipments![1]!);
+ const planned=await updateSubmittedRequest(event.db,reported,{shipmentDrafts:[second,first]});
+ const current=(await submittedRequest(event.db,9988,getDemoUser('agency')))!;
+ expect(current.shipments!.map(row=>row.shipmentId)).toEqual(['first','second']);
+ expect(shipmentIssueKey(current.shipments![1]!)).toBe(expectedIssue);
+ event.body={shipmentId:'second',index:0,expectedIssue,date:'2026-10-28',reference:'Labels for planned shipment 2'};
+ const result=await labels(event as never);
+ expect(result.request.shipments![0]!.issue!.labelsSent).toBeUndefined();
+ expect(result.request.shipments![1]!.issue!.labelsSent?.reference).toBe('Labels for planned shipment 2');
+ expect(planned.shipmentDrafts![0]!.shipmentId).toBe('second');
+});
 it('denies evidence access outside the agency scope',async()=>{const event=await fixture();const result=await upload(event as never);event.imageId=result.request.shipments![0]!.issue!.images![0]!.id;const current=(await submittedRequest(event.db,9988,getDemoUser('admin')))!;const inaccessible={...current,agencyId:12};await event.db.prepare('UPDATE surplus_submissions SET request_json=? WHERE id=?').bind(JSON.stringify(inaccessible),current.submissionId).run();await expect(read(event as never)).rejects.toMatchObject({statusCode:404});});

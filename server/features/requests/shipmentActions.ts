@@ -4,16 +4,19 @@ import { applyShipmentDeletion } from '../../../shared/shipmentDeletion';
 import { applyShipmentPolicy, type ShipmentPolicyCommand } from '../../../shared/shipmentPolicy';
 import { applyShipmentCaseCommand, type ShipmentCaseCommand } from '../../../shared/shipmentCaseTracking';
 import { requestShipments } from '../../../shared/requestShipments';
+import { resolveShipmentIndex } from '../../../shared/requestShipments';
 import { nextRecord, writeRecord } from './persistence';
 import { keepSplitFulfillmentOpen } from './shipmentReceipts';
 
-export async function deleteSubmittedShipment(db: D1Database, previous: RequestRecord, index: number, actorId: number) {
-    const row = previous.shipments?.[index];
+export async function deleteSubmittedShipment(db: D1Database, previous: RequestRecord, target: number|string, actorId: number) {
+    const row = typeof target==='string'
+        ? previous.shipments?.find(shipment=>shipment.shipmentId===target) ?? previous.shipmentDrafts?.find(shipment=>shipment.shipmentId===target)
+        : previous.shipments?.[target] ?? previous.shipmentDrafts?.[target];
     const steps = row ? await cancelTransferInventory(db, previous, row, actorId) : [];
     return writeRecord(
         db,
         previous,
-        nextRecord(previous, applyShipmentDeletion(previous, index, actorId)),
+        nextRecord(previous, applyShipmentDeletion(previous, target, actorId)),
         false,
         steps,
     );
@@ -50,11 +53,12 @@ export async function updateSubmittedShipmentPolicy(
 export async function persistShipmentEvidence(
     db: D1Database,
     previous: RequestRecord,
-    index: number,
+    target: number|string,
     expectedIssue: string,
     patch: Partial<NonNullable<NonNullable<RequestRecord['shipments']>[number]['issue']>>,
 ) {
     const rows = requestShipments(previous);
+    const index=typeof target==='string'?resolveShipmentIndex(rows,target):resolveShipmentIndex(rows,undefined,target);
     const row = rows[index];
     if (!row?.issue || JSON.stringify(row.issue) !== expectedIssue) {
         throw Object.assign(new Error('Issue changed. Refresh before adding evidence.'), {

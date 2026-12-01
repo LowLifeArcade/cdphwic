@@ -7,7 +7,8 @@ import type {RequestShipment} from '~/../shared/requestShipments';
 import {requestShipments} from '~/../shared/requestShipments';
 import {shipmentReceived,shipmentDispatched,shipmentReceiptKey} from '~/../shared/shipmentReceipts';
 import {shipmentReceivedCases,shipmentDisposedCases,shipmentCaseKey,type ShipmentCaseCommand} from '~/../shared/shipmentCaseTracking';
-const props=defineProps<{request:RequestRecord;shipment:RequestShipment;index:number;canManage:boolean;disabled?:boolean}>();
+const props=defineProps<{request:RequestRecord;shipment:RequestShipment;shipmentId?:string;index:number;displayIndex?:number;canManage:boolean;disabled?:boolean}>();
+const labelIndex=computed(()=>props.displayIndex??props.index);
 const emit=defineEmits<{updated:[request:RequestRecord]}>();
 const identity=useState<'admin'|'agency'|'internal'>('demo-identity',()=> 'admin');
 const mode=ref<ShipmentCaseCommand['action']|null>(null);
@@ -25,7 +26,7 @@ function start(action:ShipmentCaseCommand['action']) {
 async function submit(action=mode.value) {
     if (!action) return;
     const editing=action!=='replacement';
-    const command:ShipmentCaseCommand={expectedReplacements:requestShipments(props.request).filter(row=>row.replacementFor===props.index).length,index:props.index,key:editing?key.value:shipmentReceiptKey(props.shipment),expectedCases:editing?expectedCases.value:shipmentCaseKey(props.shipment),action,...(editing?{cases:cases.value===''?undefined:Number(cases.value),looseUnits:Number(loose.value),fromDamaged:fromDamaged.value,notes:notes.value}:{})};
+    const command:ShipmentCaseCommand={...(props.shipmentId?{shipmentId:props.shipmentId}:{}),expectedReplacements:requestShipments(props.request).filter(row=>row.replacementFor===props.index).length,index:props.index,key:editing?key.value:shipmentReceiptKey(props.shipment),expectedCases:editing?expectedCases.value:shipmentCaseKey(props.shipment),action,...(editing?{cases:cases.value===''?undefined:Number(cases.value),looseUnits:Number(loose.value),fromDamaged:fromDamaged.value,notes:notes.value}:{})};
     saving.value=true;error.value='';feedback.value='';
     try {
         const result=await $fetch<{request:RequestRecord}>(`/api/requests/${props.request.id}`,{method:'PUT',headers:{'x-demo-user':identity.value},body:{shipmentCases:command}});
@@ -43,18 +44,18 @@ async function submit(action=mode.value) {
         <ul v-if="shipmentFeatures.caseReconciliation && shipment.dispositions?.length" class="case-dispositions"><li v-for="(item,itemIndex) in shipment.dispositions" :key="itemIndex">{{formatShipmentUnits(item.units ?? item.cases*shipmentUnitSize(shipment),shipmentUnitSize(shipment))}} {{item.kind}} · {{item.notes}}</li></ul>
         <div v-if="!mode" class="case-actions">
             <template v-if="shipmentFeatures.caseReconciliation && received>disposed">
-                <button class="button button-ghost" type="button" :disabled="disabled || saving" :aria-label="`Document return for shipment ${index+1}`" @click="start('returned')">Document Return</button>
-                <button class="button button-ghost" type="button" :disabled="disabled || saving" :aria-label="`Document destruction for shipment ${index+1}`" @click="start('destroyed')">Document Destruction</button>
+                <button class="button button-ghost" type="button" :disabled="disabled || saving" :aria-label="`Document return for shipment ${labelIndex+1}`" @click="start('returned')">Document Return</button>
+                <button class="button button-ghost" type="button" :disabled="disabled || saving" :aria-label="`Document destruction for shipment ${labelIndex+1}`" @click="start('destroyed')">Document Destruction</button>
             </template>
-            <button v-if="canManage && shipment.issue" class="button button-secondary" type="button" :disabled="disabled || saving" :aria-label="`Create replacement for shipment ${index+1}`" @click="submit('replacement')">Create Replacement Shipment</button>
-            <button v-if="canManage && canClose" class="button button-secondary" type="button" :disabled="disabled || saving" :aria-label="`Close shipment ${index+1} as replaced`" @click="start('close-replaced')">Close Original as Replaced</button>
+            <button v-if="canManage && shipment.issue" class="button button-secondary" type="button" :disabled="disabled || saving" :aria-label="`Create replacement for shipment ${labelIndex+1}`" @click="submit('replacement')">Create Replacement Shipment</button>
+            <button v-if="canManage && canClose" class="button button-secondary" type="button" :disabled="disabled || saving" :aria-label="`Close shipment ${labelIndex+1} as replaced`" @click="start('close-replaced')">Close Original as Replaced</button>
         </div>
         <div v-if="mode" class="case-editor">
             <strong>{{mode==='received-count'?'Actual Cases Received (cumulative total)':mode==='returned'?'Document Returned Cases':mode==='destroyed'?'Document Destroyed Cases':'Close Original as Replaced'}}</strong>
-            <label v-if="mode!=='close-replaced'" class="field-label">Cases<input v-model="cases" class="form-input" type="number" min="0" step="1" :disabled="saving" :aria-label="`Shipment ${index+1} case quantity`" /></label>
-            <label v-if="mode!=='close-replaced'" class="field-label">Loose Units<input v-model="loose" class="form-input" type="number" min="0" :max="shipmentUnitSize(shipment)-1" step="1" :disabled="saving || !validUnitSize(shipment.unitsPerCase)" :aria-label="`Shipment ${index+1} disposition loose Units`" /></label>
+            <label v-if="mode!=='close-replaced'" class="field-label">Cases<input v-model="cases" class="form-input" type="number" min="0" step="1" :disabled="saving" :aria-label="`Shipment ${labelIndex+1} case quantity`" /></label>
+            <label v-if="mode!=='close-replaced'" class="field-label">Loose Units<input v-model="loose" class="form-input" type="number" min="0" :max="shipmentUnitSize(shipment)-1" step="1" :disabled="saving || !validUnitSize(shipment.unitsPerCase)" :aria-label="`Shipment ${labelIndex+1} disposition loose Units`" /></label>
             <label v-if="mode==='returned' || mode==='destroyed'" class="field-label"><input v-model="fromDamaged" type="checkbox" :disabled="saving" /> Apply to damaged product first</label>
-            <label class="field-label">Notes / Document Reference<textarea v-model="notes" class="form-textarea" maxlength="4000" :disabled="saving" :aria-label="`Shipment ${index+1} case notes`" placeholder="Document the receipt count, return, destruction or replacement closure." /></label>
+            <label class="field-label">Notes / Document Reference<textarea v-model="notes" class="form-textarea" maxlength="4000" :disabled="saving" :aria-label="`Shipment ${labelIndex+1} case notes`" placeholder="Document the receipt count, return, destruction or replacement closure." /></label>
             <div class="case-actions"><button class="button button-secondary" type="button" :disabled="disabled || saving" @click="submit()">{{saving?'Saving…':'Save Case Information'}}</button><button class="button button-ghost" type="button" :disabled="saving" @click="mode=null;error=''">Cancel</button></div>
         </div>
         <p v-if="error" class="case-error" role="alert">{{error}}</p><p v-if="feedback" role="status">{{feedback}}</p>

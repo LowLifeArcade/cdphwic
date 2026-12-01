@@ -3,7 +3,7 @@ import { resolveSurplusClinic } from '../../utils/surplusClinicLocations';
 import { publishAuthorization } from '../../../shared/authorizationPublication';
 import { requireShipmentFormula, shipmentFormulaKey } from '../../../shared/shipmentFormulas';
 import { transferError } from '../../utils/requestTransferInventory';
-import { shipmentPlan } from '../../../shared/shipmentPublishing';
+import { publishedShipmentForDraft, shipmentPlan } from '../../../shared/shipmentPublishing';
 import { getDistributor } from '../../utils/distributors';
 import { snapshotDistributor } from '../../../shared/distributors';
 import { listProducts } from '../../utils/productRepository';
@@ -19,7 +19,7 @@ import {
 import { validateBreastfeeding } from '../../../shared/breastfeeding';
 import { validateRequestedMonths } from '../../../shared/requestMonthSelection';
 import { validateFormulaSelection } from '../../../shared/formulaEntries';
-import { requestShipments, shipmentUpdates, validateShipments } from '../../../shared/requestShipments';
+import { ensureShipmentIds, hasShipmentDetails, matchingShipment, requestShipments, shipmentUpdates, validateShipments } from '../../../shared/requestShipments';
 import { splitOrderFulfillmentComplete, validateShipmentAllocations } from '../../../shared/fulfillmentAllocations';
 import { validateFormulaAuthorizations } from '../../../shared/formulaAuthorizations';
 import { conflict, nextRecord, writeRecord } from './persistence';
@@ -34,6 +34,7 @@ export async function updateSubmittedRequest(
     actorId = 0,
     pendingDrafts?: RequestRecord['shipments'],
     quantityTracking = true,
+    sendEtaShipmentId?: string,
 ): Promise<RequestRecord> {
     updates = { ...updates };
     delete updates.anticipatedShipmentCount;
@@ -78,7 +79,7 @@ export async function updateSubmittedRequest(
         if (!row) {
             continue;
         }
-        const old = previous.shipments?.[index];
+        const old = matchingShipment(row, index, previous.shipments ?? []);
         if (
             old?.shipmentFormula &&
             (old.etaSentAt || old.receivedAt || old.receiptConfirmed || old.issue || old.deletedIssues?.length) &&
@@ -142,10 +143,13 @@ export async function updateSubmittedRequest(
                 statusMessage: message,
             });
         }
-        const published =
+        const priorPublished =
             previous.shipments ?? (previous.eta || previous.trackingNumbers?.length ? requestShipments(previous) : []);
-        // Published rows retain stable indexes used by receipt and issue commands.
-        if (drafts.length < published.length) {
+        const published = ensureShipmentIds(priorPublished, priorPublished);
+        const priorPlans = previous.shipmentDrafts ?? published;
+        const identifiedDrafts = ensureShipmentIds(drafts as NonNullable<RequestRecord['shipments']>, priorPlans);
+        updates = { ...updates, shipmentDrafts: identifiedDrafts };
+        if (identifiedDrafts.length < published.length) {
             throw conflict('Published shipments cannot be removed.');
         }
         const protectedDrafts = preserveShipmentReceipts(
@@ -153,11 +157,12 @@ export async function updateSubmittedRequest(
                 ...previous,
                 shipments: published,
             },
-            drafts.map((row, index) =>
-                published[index]?.transferId
+            identifiedDrafts.map((row, index) => {
+                const old = publishedShipmentForDraft(row, index, published);
+                return old?.transferId
                     ? {
-                          ...published[index]!,
-                          ...(published[index]!.transferStatus === 'reserved'
+                          ...old,
+                          ...(old.transferStatus === 'reserved'
                               ? {
                                     eta: row.eta,
                                     trackingNumbers: [...row.trackingNumbers],
@@ -165,12 +170,12 @@ export async function updateSubmittedRequest(
                               : {}),
                       }
                     : {
-                          ...published[index],
+                          ...old,
                           ...shipmentPlan(row),
-                          etaSentAt: published[index]?.etaSentAt,
-                          replacementFor: published[index]?.replacementFor,
-                      },
-            ),
+                          etaSentAt: old?.etaSentAt,
+                          replacementFor: old?.replacementFor,
+                      };
+            }),
         );
         const {
             shipmentDrafts: _drafts,
@@ -180,29 +185,35 @@ export async function updateSubmittedRequest(
             trackingNumbers: _tracking,
             ...other
         } = updates;
-        if (sendEtaShipmentIndex === undefined) {
+        const requestedPlanIndex = sendEtaShipmentId !== undefined
+            ? identifiedDrafts.findIndex(row => row.shipmentId === sendEtaShipmentId)
+            : sendEtaShipmentIndex;
+        if (sendEtaShipmentId === undefined && sendEtaShipmentIndex === undefined) {
             return writeRecord(
                 db,
                 previous,
                 nextRecord(previous, {
                     ...other,
                     shipmentDrafts: protectedDrafts,
+                    ...(previous.shipments !== undefined ? { shipments: published } : {}),
                 }),
                 requireUnopened,
             );
         }
-        if (
-            !Number.isSafeInteger(sendEtaShipmentIndex) ||
-            sendEtaShipmentIndex < 0 ||
-            sendEtaShipmentIndex >= drafts.length ||
-            sendEtaShipmentIndex > published.length
-        ) {
-            throw conflict('Send the preceding shipment ETA first.');
+        if (!Number.isSafeInteger(requestedPlanIndex) || requestedPlanIndex! < 0 || requestedPlanIndex! >= identifiedDrafts.length) {
+            throw conflict(sendEtaShipmentId !== undefined ? 'Shipment details changed. Reload before sending the ETA.' : 'Select a valid shipment.');
         }
         const rows = published.map((row) => ({
             ...row,
         }));
-        rows[sendEtaShipmentIndex] = protectedDrafts[sendEtaShipmentIndex]!;
+        const selectedDraft = protectedDrafts[requestedPlanIndex!]!;
+        let publicationIndex = rows.findIndex(row => row.shipmentId === selectedDraft.shipmentId);
+        if (publicationIndex < 0) {
+            publicationIndex = rows.length;
+            rows.push(selectedDraft);
+        } else {
+            rows[publicationIndex] = selectedDraft;
+        }
         // Reuse authoritative policy, history, validation and atomic revision handling.
         const next = await updateSubmittedRequest(
             db,
@@ -213,7 +224,7 @@ export async function updateSubmittedRequest(
                 shipmentDrafts: undefined,
             },
             requireUnopened,
-            sendEtaShipmentIndex,
+            publicationIndex,
             actorId,
             protectedDrafts,
             quantityTracking,
@@ -400,8 +411,17 @@ export async function updateSubmittedRequest(
                       },
             ),
         };
-        const allSent = updates.shipments!.every((row) => row.etaSentAt);
-        updates.status = allSent ? 'shipped' : previous.status === 'shipped' ? 'in_progress' : previous.status;
+        const sentRow = updates.shipments![sendEtaShipmentIndex]!;
+        const allSent = pendingDrafts
+            ? pendingDrafts
+                  .map((row, index) =>
+                      sentRow.shipmentId
+                          ? row.shipmentId === sentRow.shipmentId ? sentRow : row
+                          : index === sendEtaShipmentIndex ? sentRow : row,
+                  )
+                  .every((row) => !hasShipmentDetails(row) || !!row.etaSentAt)
+            : updates.shipments!.every((row) => row.etaSentAt);
+        updates.status = allSent ? 'shipped' : 'in_progress';
     }
     if (updates.shipments !== undefined) {
         const message = validateShipments(updates.shipments, (updates.status ?? previous.status) === 'shipped');
@@ -482,8 +502,11 @@ export async function updateSubmittedRequest(
         updates.originalApprovedCases = baseline;
     }
     if (pendingDrafts) {
+        const sentRow = updates.shipments![sendEtaShipmentIndex]!;
         updates.shipmentDrafts = pendingDrafts.map((row, index) =>
-            index === sendEtaShipmentIndex ? updates.shipments![index]! : row,
+            sentRow.shipmentId
+                ? row.shipmentId === sentRow.shipmentId ? sentRow : row
+                : index === sendEtaShipmentIndex ? sentRow : row,
         );
     }
     const shippingSteps = updates.shipping
