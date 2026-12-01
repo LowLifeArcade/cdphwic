@@ -9,6 +9,7 @@ import {fulfillmentProgress,shipmentFulfillmentType} from '../../shared/fulfillm
 import {shipmentQuantities,formatShipmentUnits} from '../../shared/shipmentQuantities';
 import {requestShipments} from '../../shared/requestShipments';
 import {shipmentDispatched} from '../../shared/shipmentReceipts';
+import {normalizeMoreInfoSenders} from './moreInfoPresentation';
 function anticipatedEta(savedAt:string){const savedDate=new Date(savedAt);if(!Number.isFinite(savedDate.getTime()))return undefined;const date=new Date(`${localDate(savedDate)}T00:00:00.000Z`);date.setUTCDate(date.getUTCDate()+21);return date.toISOString().slice(0,10);}
 export async function requestNotices(db:D1Database,user:SessionUser){
  const reviewer=isReviewer(user);
@@ -18,7 +19,7 @@ export async function requestNotices(db:D1Database,user:SessionUser){
  const seen=new Set(reads.results.map(row=>row.notice_id));
  const notices:Array<{id:string;kind:string;title:string;request_id:number;participant_name:string;submission_date?:string;formula_label?:string;anticipated_eta?:string;actual_eta?:string;notes:string;version_id?:string;transfer_id?:string;is_read:number}>=[];
  for(const row of records.results){
-  const request=JSON.parse(row.request_json) as RequestRecord;
+  const request=normalizeMoreInfoSenders(JSON.parse(row.request_json) as RequestRecord);
   if(!canSeeAgency(user,request.agencyId))continue;
   const formulaLabel=requestFormulas(request).map(formula=>shipmentFormulaLabel({productName:formula.otherFormulaName||formula.productName,productForm:formula.productForm,flavor:formula.flavor})).join(' + ');
   if(reviewer){

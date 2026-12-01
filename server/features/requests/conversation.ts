@@ -10,6 +10,7 @@ import {
 import { canSeeAgency } from '../../../shared/surplus';
 import { conflict, nextRecord, writeRecord } from './persistence';
 import { moreInfoReadHistory, moreInfoReadNoticeSteps } from './messageReads';
+import { moreInfoResponseIsReviewer, normalizeMoreInfoSenders } from '../../utils/moreInfoPresentation';
 
 export interface MoreInfoNoteCommand {
     noteId: string;
@@ -130,6 +131,7 @@ export interface MoreInfoReply {
     noteId: string;
     notes: string;
 }
+export type MoreInfoReplyAttachment=NonNullable<NonNullable<RequestRecord['moreInfoRequests']>[number]['responses']>[number]['attachments'][number];
 
 export async function replyToMoreInfo(
     db: D1Database,
@@ -137,6 +139,7 @@ export async function replyToMoreInfo(
     user: SessionUser,
     reply: MoreInfoReply,
     revision: number,
+    attachments:MoreInfoReplyAttachment[]=[],
 ) {
     const reviewer = user.role === 'admin' || user.memberType === 'internal';
     if (!reviewer && user.memberType !== 'agency') {
@@ -153,7 +156,7 @@ export async function replyToMoreInfo(
     if (revision !== (previous.revision ?? 0)) {
         throw conflict();
     }
-    if (!reply || typeof reply.notes !== 'string' || !reply.notes.trim() || reply.notes.length > 4000) {
+    if (!reply || typeof reply.notes !== 'string' || (!reply.notes.trim()&&!attachments.length) || reply.notes.length > 4000) {
         throw Object.assign(new Error('Enter an answer of up to 4000 characters.'), {
             statusCode: 400,
             statusMessage: 'Enter an answer of up to 4000 characters.',
@@ -168,7 +171,7 @@ export async function replyToMoreInfo(
             statusMessage: 'This information request is no longer awaiting a response.',
         });
     }
-    const outgoing = unreadOutgoingMessage(note, reviewer);
+    const outgoing = unreadOutgoingMessage(normalizeMoreInfoSenders({moreInfoRequests:[note]}).moreInfoRequests![0]!, reviewer);
     if (outgoing) {
         const id = outgoing.type === 'initial' ? `followup:${note.id}` : `followup-response:${outgoing.id}`;
         const read = await db
@@ -182,12 +185,16 @@ export async function replyToMoreInfo(
             });
         }
     }
+    if(!Array.isArray(attachments)||attachments.length>5||attachments.some(file=>!file.id||!file.storageKey||!file.fileName||!file.contentType||!Number.isSafeInteger(file.size)||file.size<1||file.size>10*1024*1024)){
+        throw Object.assign(new Error('Add up to five valid files, each 10 MB or smaller.'),{statusCode:400,statusMessage:'Add up to five valid files, each 10 MB or smaller.'});
+    }
     const response = {
         id: crypto.randomUUID(),
         notes: reply.notes.trim(),
         respondedAt: new Date().toISOString(),
         respondedBy: user.id,
         respondedAs: reviewer ? ('reviewer' as const) : ('agency' as const),
+        ...(attachments.length?{attachments}:{}),
     };
     const readHistory = moreInfoReadHistory(previous, user);
     const moreInfoRequests = readHistory!.map((entry) =>
@@ -326,7 +333,7 @@ export async function editMoreInfoMessage(
             statusCode: 404,
         });
     }
-    if ((response.respondedAs === 'reviewer') !== reviewer) {
+    if (moreInfoResponseIsReviewer(response) !== reviewer) {
         throw Object.assign(new Error('Only the sender can edit this message.'), {
             statusCode: 403,
             statusMessage: 'Only the sender can edit this message.',

@@ -1,9 +1,18 @@
 import {receiptQuantityKey} from '../shared/shipmentQuantities';
 import {expect,it} from 'vitest';
-import {confirmShipmentReceipts,shipmentReceiptKey,shipmentReceived,canConfirmShipment} from '../shared/shipmentReceipts';
+import {confirmShipmentReceipts,shipmentReceiptKey,shipmentReceived,canConfirmShipment,allActiveShipmentsReceived} from '../shared/shipmentReceipts';
 import {filterAndSortRequests,deliveryCategory} from '../shared/requestListFilters';
 import type {RequestRecord} from '../shared/domain';
 const sample = (): RequestRecord => ({id:9050,agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Formula',status:'shipped',shipments:[{eta:'2026-11-01',casesShipped:2,carrier:'ups',trackingNumbers:['A']},{eta:'2026-11-03',casesShipped:3,carrier:'fedex',trackingNumbers:['B']}]});
+it('requires every active order or transfer to be verified received before including Authorization',()=>{
+ const request=sample();request.shipments![0]={...request.shipments![0]!,receiptConfirmed:true,receivedCases:2,receivedAt:'2026-11-01'};request.shipments![1]={...request.shipments![1]!,receiptConfirmed:true,receivedCases:3,receivedAt:'2026-11-03'};
+ expect(allActiveShipmentsReceived(request)).toBe(true);
+ request.shipments![0]!.replacedAt='2026-11-04';delete request.shipments![0]!.receivedAt;delete request.shipments![0]!.receiptConfirmed;delete request.shipments![0]!.receivedCases;
+ expect(allActiveShipmentsReceived(request)).toBe(true);
+ delete request.shipments![1]!.receivedAt;delete request.shipments![1]!.receiptConfirmed;delete request.shipments![1]!.receivedCases;
+ expect(allActiveShipmentsReceived(request)).toBe(false);
+ expect(allActiveShipmentsReceived({...request,shipments:[]})).toBe(false);
+});
 it('records only selected shipments and completes only after all are received',()=>{
     const original=sample();
     const first={...original,...confirmShipmentReceipts(original,[{index:0,key:shipmentReceiptKey(original.shipments![0]!),receivedCases:(original.shipments![0]!).casesShipped,expectedReceipt:receiptQuantityKey(original.shipments![0]!)}],100,'2026-11-01T10:00:00Z')};

@@ -4,7 +4,7 @@ export { editSubmittedRequest } from '../features/requests/submission';
 export { reviewSubmittedRequest, requestMoreInfo } from '../features/requests/review';
 export type { ReviewDecisionCommand } from '../features/requests/review';
 export { editMoreInfoNote, replyToMoreInfo, resolveMoreInfo, reopenMoreInfoSubmission, editMoreInfoMessage } from '../features/requests/conversation';
-export type { MoreInfoNoteCommand, MoreInfoReply, MoreInfoMessageEdit } from '../features/requests/conversation';
+export type { MoreInfoNoteCommand, MoreInfoReply, MoreInfoReplyAttachment, MoreInfoMessageEdit } from '../features/requests/conversation';
 export { markMoreInfoRead, readVisibleMoreInfoMessages } from '../features/requests/messageReads';
 export { updateSubmittedRequest } from '../features/requests/shipments';
 export { updateSubmittedShipmentReceipt, updateSubmittedShipmentIssue, updateSubmittedSimpleShipmentReceipt } from '../features/requests/shipmentReceipts';

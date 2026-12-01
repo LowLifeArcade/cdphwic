@@ -2,6 +2,7 @@ import { archiveNotification } from '../../../shared/notificationHistory';
 import type { RequestRecord, SessionUser } from '../../../shared/domain';
 import { canSeeAgency } from '../../../shared/surplus';
 import { conflict, nextRecord, writeRecord } from './persistence';
+import { moreInfoResponseIsReviewer } from '../../utils/moreInfoPresentation';
 
 export function moreInfoReadHistory(previous: RequestRecord, user: SessionUser, noticeId?: string) {
     const reviewer = user.role === 'admin' || user.memberType === 'internal';
@@ -22,7 +23,7 @@ export function moreInfoReadHistory(previous: RequestRecord, user: SessionUser, 
             !note.resubmissionReadAt &&
             (!noticeId || noticeId === `followup:${note.id}:reopen:${note.resubmissionOpenedAt}`);
         const responses = note.responses?.map((response) => {
-            const incoming = reviewer ? response.respondedAs !== 'reviewer' : response.respondedAs === 'reviewer';
+            const incoming = moreInfoResponseIsReviewer(response) !== reviewer;
             return incoming && !response.readAt && (!noticeId || noticeId === `followup-response:${response.id}`)
                 ? {
                       ...response,
@@ -118,7 +119,7 @@ export function moreInfoReadNoticeSteps(db: D1Database, previous: RequestRecord,
                 }] : []),
             ] : []),
             ...(note.responses ?? [])
-                .filter(response => (response.respondedAs === 'reviewer') !== reviewer)
+                .filter(response => moreInfoResponseIsReviewer(response) !== reviewer)
                 .map(response => ({ id: `followup-response:${response.id}`, kind: 'request-response', notes: response.notes })),
         ])
         .filter(notice => !noticeId || notice.id === noticeId)
@@ -170,7 +171,7 @@ export async function readVisibleMoreInfoMessages(
                       ]
                     : []),
                 ...(note.responses ?? [])
-                    .filter((response) => (response.respondedAs === 'reviewer') !== reviewer)
+                    .filter((response) => moreInfoResponseIsReviewer(response) !== reviewer)
                     .map((response) => `followup-response:${response.id}`),
             ]),
     );

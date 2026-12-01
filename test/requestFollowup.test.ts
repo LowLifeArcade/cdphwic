@@ -11,6 +11,18 @@ it('sends required reviewer notes with revision protection and preserves Pending
  await expect(requestMoreInfo(db,sent,getDemoUser('internal'),'Again',0)).rejects.toMatchObject({statusCode:409});
  const updated=await updateSubmittedRequest(db,sent,{status:'in_progress'});expect(updated.status).toBe('needs_info');
 });
+it('shows legacy reviewer replies without a saved sender role to the Local Agency',async()=>{
+ const {requestNotices}=await import('../server/utils/requestNotices');
+ const {db}=surplusDb();
+ const request=await ensureSubmittedRequest(db,{id:9961,submissionId:'legacy-reviewer-reply',agencyId:10,agencyMemberId:100,participantName:'Synthetic',productName:'Fortini',status:'needs_info',moreInfoRequests:[{id:'legacy-note',notes:'Please clarify.',requestedAt:'2026-10-01',requestedBy:getDemoUser('internal').id,responses:[{id:'legacy-reviewer-response',notes:'Please also include the signed page.',respondedAt:'2026-10-02',respondedBy:getDemoUser('admin').id}]}]});
+ expect((await requestNotices(db,getDemoUser('agency'))).some(notice=>notice.kind==='request-response'&&notice.notes==='Please also include the signed page.')).toBe(true);
+ const {normalizeMoreInfoSenders}=await import('../server/utils/moreInfoPresentation');
+ const raw=await import('../server/utils/submittedRequests').then(module=>module.submittedRequest(db,request.id,getDemoUser('agency')));
+ expect(normalizeMoreInfoSenders(raw!).moreInfoRequests?.[0]?.responses?.[0]?.respondedAs).toBe('reviewer');
+ const {readVisibleMoreInfoMessages}=await import('../server/utils/submittedRequests');
+ const read=await readVisibleMoreInfoMessages(db,raw!,getDemoUser('agency'),['followup-response:legacy-reviewer-response'],raw!.revision??0);
+ expect(read.moreInfoRequests?.[0]?.responses?.[0]?.readAt).toBeTruthy();
+});
 it('publishes immutable authorization versions and scopes notices to the request agency',async()=>{
  const {requestNotices}=await import('../server/utils/requestNotices');
  const {db}=surplusDb();const previous=await ensureSubmittedRequest(db,{id:9934,submissionId:'publish',submissionDate:'2026-10-12',agencyId:10,agencyMemberId:100,participantName:'Synthetic',productName:'Fortini',productForm:'ready-to-feed',status:'in_progress',nextSteps:'Published instruction'});
@@ -71,6 +83,14 @@ it('lets the request agency answer an active note without clearing the return st
  const notices=await requestNotices(db,getDemoUser('internal'));expect(notices.some(n=>n.kind==='request-response'&&n.notes==='The corrected form is ready.')).toBe(true);
  expect((await requestNotices(db,getDemoUser('agency'))).some(n=>n.kind==='request-response')).toBe(false);
  await expect(replyToMoreInfo(db,replied,getDemoUser('agency'),{noteId,notes:'Stale'},pending.revision!)).rejects.toMatchObject({statusCode:409});
+});
+it('stores uploaded documents on the agency reply they accompany',async()=>{
+ const {replyToMoreInfo}=await import('../server/utils/submittedRequests');
+ const {db}=surplusDb();let request=await ensureSubmittedRequest(db,{id:9962,submissionId:'reply-attachments',agencyId:10,agencyMemberId:100,participantName:'Synthetic',productName:'Fortini',status:'opened'});
+ request=await requestMoreInfo(db,request,getDemoUser('internal'),'Please attach the updated form.',request.revision??0);
+ const attachment={id:'upload-1',storageKey:'dev/requests/9962/one.pdf',fileName:'updated-form.pdf',contentType:'application/pdf',size:20,uploadedAt:'2026-11-01T00:00:00.000Z',uploadedBy:getDemoUser('agency').id};
+ const saved=await replyToMoreInfo(db,request,getDemoUser('agency'),{noteId:request.moreInfoRequests![0]!.id,notes:''},request.revision!,[attachment]);
+ expect(saved.moreInfoRequests![0]!.responses![0]).toMatchObject({notes:'',respondedAs:'agency',attachments:[attachment]});
 });
 it('lets CDPH/WIC and Admin resolve followups, preserving history and ending agency correction access',async()=>{
  const {resolveMoreInfo,replyToMoreInfo}=await import('../server/utils/submittedRequests');

@@ -11,6 +11,11 @@ export function shipmentReceived(request:Partial<RequestRecord>,row:RequestShipm
     return confirmed && (row.receiptMode==='simple' || shipmentQuantities(request,row).missingUnits===0);
 }
 export function shipmentFinished(request:Partial<RequestRecord>,row:RequestShipment):boolean {return shipmentReceived(request,row) || !!row.replacedAt;}
+/** A merged Authorization is safe only after every current order/transfer row is confirmed received. */
+export function allActiveShipmentsReceived(request:Partial<RequestRecord>):boolean {
+    const active=requestShipments(request).filter(row=>!row.replacedAt);
+    return active.length>0&&active.every(row=>shipmentReceived(request,row));
+}
 export function allShipmentsConfirmed(request:Pick<RequestRecord,'shipments'>):boolean {
     return !!request.shipments?.length && request.shipments.every(row=>!row.replacedAt && (!!row.receivedAt || !!row.receiptConfirmed));
 }

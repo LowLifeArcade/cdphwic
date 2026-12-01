@@ -9,8 +9,23 @@ const supplyPlan = readFileSync(new URL('../app/components/RequestSupplyPlan.vue
 const issuanceSummary = readFileSync(new URL('../app/components/RequestIssuanceSummary.vue', import.meta.url), 'utf8');
 const drawer = readFileSync(new URL('../app/components/RequestDetailDrawer.vue', import.meta.url), 'utf8');
 const transferAllocation = readFileSync(new URL('../app/components/RequestTransferAllocation.vue', import.meta.url), 'utf8');
+const moreInfoDocuments = readFileSync(new URL('../app/components/RequestMoreInfoDocuments.vue', import.meta.url), 'utf8');
 
 describe('request operations UI', () => {
+    it('lets agencies attach files to replies and access the complete request PDF from the header',()=>{
+        expect(drawer).toContain('<RequestMoreInfoDocuments :request="request" />');
+        expect(drawer).toContain('aria-label="Upload documents for this response"');
+        expect(moreInfoDocuments).toContain('/complete-file.pdf');
+        expect(moreInfoDocuments).toContain('/more-info-attachments/${file.id}');
+    });
+    it('shows On Hand reserved units only from the saved request',()=>{
+        expect(drawer).toContain('savedLocalSurplusTotal(formulaIndex)');
+        expect(drawer).not.toContain('v-if="assignedUnits(authorization)>0" class="muted-copy local-surplus-reserved-summary"');
+    });
+    it('opens resolved Request More Info history when following its notification link',()=>{
+        expect(drawer).toContain('hash===`#more-info-${id}`');
+        expect(drawer).toContain('moreInfoExpanded.value=true');
+    });
     it('does not revalidate formula order types when saving issuance before reserving a transfer', () => {
         const saveStaffFields=drawer.slice(drawer.indexOf('async function saveStaffFields()'),drawer.indexOf('async function changeFormulaOrder('));
         expect(saveStaffFields).not.toContain('formulaOrders:');
@@ -145,7 +160,7 @@ describe('request operations UI', () => {
         expect(drawer).toContain('No matching units are available to assign from the requesting agency.');
         expect(drawer).toContain('Assign<br />Units');
         expect(drawer).toContain('On Hand</h4>');
-        expect(drawer).toContain('class="muted-copy local-surplus-reserved-summary">{{ assignedUnits(authorization) }} {{ unitLabel(assignedUnits(authorization)) }} reserved');
+        expect(drawer).toContain('v-if="savedLocalSurplusTotal(formulaIndex)>0" class="muted-copy local-surplus-reserved-summary">{{ savedLocalSurplusTotal(formulaIndex) }} {{ unitLabel(savedLocalSurplusTotal(formulaIndex)) }} reserved');
         expect(drawer).toContain('.local-surplus-reserved-summary {color:var(--blue-accent);font-size:.78rem;font-weight:700;line-height:1.5;}');
         expect(drawer).toContain('{{lot.onHand-lot.reserved}} {{unitLabel(lot.onHand-lot.reserved)}} available</span>');
         expect(drawer).toContain('.local-surplus-assignment > .transfer-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}');
