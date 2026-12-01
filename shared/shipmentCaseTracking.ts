@@ -1,6 +1,6 @@
 import {shipmentQuantities,shipmentUnitSize,receiptQuantityKey,inputShipmentUnits,validUnitSize} from './shipmentQuantities';
 import type {RequestRecord} from './domain';
-import {blankShipment,requestShipments,resolveShipmentIndex,type RequestShipment} from './requestShipments';
+import {blankShipment,hasShipmentDetails,requestShipments,resolveShipmentIndex,type RequestShipment} from './requestShipments';
 import {shipmentDispatched,shipmentReceived,shipmentReceiptKey,shipmentFinished,confirmShipmentReceipts} from './shipmentReceipts';
 import {shipmentIssueSummary} from './shipmentIssues';
 export interface ShipmentCaseCommand {index?:number;shipmentId?:string;key:string;expectedCases:string;expectedReplacements?:number;action:'replacement'|'received-count'|'returned'|'destroyed'|'close-replaced';cases?:number;looseUnits?:number;fromDamaged?:boolean;notes?:string}
@@ -22,13 +22,14 @@ export function originalCaseApproval(request:Partial<RequestRecord>):number|unde
     return typeof approved==='number' && Number.isFinite(approved) && approved>=0?approved:undefined;
 }
 export function shipmentListSummary(request:Partial<RequestRecord>,today:string) {
-    const hasShipment=!!request.shipments?.length || !!request.eta || !!request.trackingNumbers?.length || !!request.unitsIssued;
+    const anticipatedShipmentCount=request.anticipatedShipmentCount??(request.shipmentDrafts??[]).filter(hasShipmentDetails).length;
+    const hasShipment=!!request.shipments?.length || anticipatedShipmentCount>0 || !!request.eta || !!request.trackingNumbers?.length || !!request.unitsIssued;
     const rows=hasShipment?requestShipments(request):[];
     const received=rows.filter(row=>shipmentReceived(request,row)).length;
     const pending=rows.filter(row=>!shipmentFinished(request,row));
     const replaced=rows.filter(row=>row.replacedAt && !shipmentReceived(request,row)).length;
     const nextEta=pending.filter(row=>shipmentDispatched(request,row)).map(row=>row.eta).filter(Boolean).sort()[0] ?? '';
-    const total=Math.max(rows.length,request.anticipatedShipmentCount??0);
+    const total=Math.max(rows.length,anticipatedShipmentCount);
     return {total,received,replaced,awaiting:Math.max(pending.length,total-received-replaced),nextEta,overdue:!!nextEta && nextEta<today};
 }
 export function applyShipmentCaseCommand(request:RequestRecord,command:ShipmentCaseCommand,actorId:number,now=new Date().toISOString()):Partial<RequestRecord> {

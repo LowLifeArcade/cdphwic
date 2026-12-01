@@ -51,6 +51,11 @@ it('uses the anticipated shipment count for outstanding planned shipments withou
  const firstReceived:RequestRecord={...planned,shipments:[{eta:'2026-11-01',casesShipped:2,carrier:'ups',trackingNumbers:['A'],receiptConfirmed:true,receiptMode:'simple'}]};
  expect(shipmentListSummary(firstReceived,'2026-11-03')).toMatchObject({received:1,total:3,awaiting:2});
 });
+it('counts planned shipment drafts for reviewers who receive the private draft rows',()=>{
+ const published={eta:'',casesShipped:0,carrier:'fedex',trackingNumbers:[],shipmentFormula:{productName:'Formula',productForm:'powder' as const}};
+ const planned:RequestRecord={id:9073,agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Formula',status:'in_progress',shipments:[published],shipmentDrafts:[published,{...published},{...published}]};
+ expect(shipmentListSummary(planned,'2026-11-03')).toMatchObject({received:0,total:3,awaiting:3});
+});
 it('closes a missing original as replaced without a false receipt and flags a later original delivery',()=>{
  const r=fixture();const withReplacement={...r,...applyShipmentCaseCommand(r,{...command(r),action:'replacement'},200)};
  withReplacement.shipments![1]={...withReplacement.shipments![1]!,eta:'2026-11-03',casesShipped:10,trackingNumbers:['R'],etaSentAt:'2026-11-02T00:00:00Z',receivedCases:10,receivedAt:'2026-11-03T00:00:00Z'};
