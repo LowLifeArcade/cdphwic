@@ -51,6 +51,14 @@ it('keeps published quantities separate from an unsent edit to that shipment',as
  expect(result).toMatchObject({needed:10,cases:3,orderUnits:12,stillToPlan:0,supply:{plannedUnits:12}});
  expect(result.supply.rows.filter(source=>source.kind==='distributor')).toMatchObject([{units:8,stage:'eta-sent'},{units:20,stage:'planned',draftUpdate:true}]);
 });
+it('does not treat a sent shipment as an extra plan when a blank draft precedes it',()=>{
+ const formula={productName:'EleCare Jr',productForm:'powder' as const};
+ const authorization:FormulaAuthorization={...formula,totalUnitsIssued:12,unitsPerCase:6,benefitIssuances:[],localSurplusAllocations:[{lotId:'local',units:2}]};
+ const published={shipmentId:'sent',shipmentFormula:formula,shipmentSource:'distributor' as const,supplier:'McKesson',casesShipped:1,unitsPerCase:6,eta:'2026-12-07',etaSentAt:'2026-12-01T21:34:24.097Z',carrier:'fedex' as const,trackingNumbers:['TRACK'],receiptConfirmed:true,receivedCases:1,receivedUnits:6};
+ const blank={shipmentId:'placeholder',casesShipped:0,unitsPerCase:6,eta:'',carrier:'fedex' as const,trackingNumbers:[]};
+ const request={...formula,shipments:[blank,published]};
+ expect(remainingSupplyOrder(request,authorization,6,[published])).toMatchObject({needed:4,cases:1,stillToPlan:4,supply:{plannedUnits:0,pending:4}});
+});
 
 it('shows unsaved distributor cases immediately and preserves the totals once saved', () => {
  const plan=remainingSupplyOrder(formula,row,4,[]);

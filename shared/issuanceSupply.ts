@@ -2,6 +2,7 @@ import type {RequestRecord} from './domain';
 import type {FormulaAuthorization} from './formulaAuthorizations';
 import {resolveShipmentFormula,shipmentFormulaKey} from './shipmentFormulas';
 import {shipmentHasUnsentChanges} from './shipmentPublishing';
+import {matchingShipment} from './requestShipments';
 import {validUnitSize} from './shipmentQuantities';
 import {isMcKessonDistributorName} from './distributors';
 
@@ -85,7 +86,7 @@ export function issuanceSupplySources(request:Partial<RequestRecord>,authorizati
   ?matching.filter(({row})=>row.shipmentSource!=='agency').map(entry=>({...entry,forceDraft:false,baseline:undefined as NonNullable<RequestRecord['shipments']>[number]|undefined}))
   :[
    ...publishedShipments.map((row,index)=>({row,index,forceDraft:false,baseline:undefined as NonNullable<RequestRecord['shipments']>[number]|undefined})).filter(({row})=>matchesFormula(row)&&isPublished(row)),
-   ...(includeDrafts?matching.filter(({row,index})=>matchesFormula(row)&&shipmentHasUnsentChanges(row,publishedShipments[index])).map(entry=>({...entry,forceDraft:true,baseline:publishedShipments[entry.index]})):[]),
+   ...(includeDrafts?matching.filter(({row,index})=>matchesFormula(row)&&shipmentHasUnsentChanges(row,matchingShipment(row,index,publishedShipments))).map(entry=>({...entry,forceDraft:true,baseline:matchingShipment(entry.row,entry.index,publishedShipments)})):[]),
   ];
  for(const {row,index,forceDraft,baseline} of distributorEntries){
   const published=!forceDraft&&isPublished(row);
