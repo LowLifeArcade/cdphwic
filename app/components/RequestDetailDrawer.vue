@@ -568,7 +568,6 @@ async function saveStaffFields() {
     }
     await save({
         formulaAuthorizations:authorizations,
-        formulaOrders:draft.formulaOrders,
         productId:first ? authorizationProduct(first)?.id ?? -1 : -1,
         benefitIssuances: issuances,
         approvedCases: Number(first?.approvedCases??0),

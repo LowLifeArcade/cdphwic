@@ -9,6 +9,10 @@ const supplyPlan = readFileSync(new URL('../app/components/RequestSupplyPlan.vue
 const drawer = readFileSync(new URL('../app/components/RequestDetailDrawer.vue', import.meta.url), 'utf8');
 
 describe('request operations UI', () => {
+    it('does not revalidate formula order types when saving issuance before reserving a transfer', () => {
+        const saveStaffFields=drawer.slice(drawer.indexOf('async function saveStaffFields()'),drawer.indexOf('async function changeFormulaOrder('));
+        expect(saveStaffFields).not.toContain('formulaOrders:');
+    });
     it('shows request type and submitted date while keeping identifiers in the drawer', () => {
         expect(list).toContain('request.requestKind');
         expect(list).toContain('Submitted {{ formatDisplayDate(request.submissionDate) }}');
