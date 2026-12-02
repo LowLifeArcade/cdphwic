@@ -2517,6 +2517,8 @@ button:focus-visible, .button:focus-visible { outline: 2px solid #0077cf; outlin
     font-weight: 700;
 }
 .cdph-workspace .issuance-heading { margin: 18px 0 14px; }
+.cdph-workspace .issuance-heading-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cdph-workspace .issuance-heading-actions h3 { margin: 0; }
 .authorization-formula { min-width: 0; margin: 0 0 18px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
 .authorization-formula > legend,
 .cdph-workspace .shipment-card > legend { padding: 0 0.5rem; color: var(--muted); font-size: 1rem; font-weight: 600; }

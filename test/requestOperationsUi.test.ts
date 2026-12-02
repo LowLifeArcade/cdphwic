@@ -107,6 +107,13 @@ describe('request operations UI', () => {
         expect(drawer).toContain('request.shipping.addressLine1');
         expect(drawer).toContain('rep?.email');
     });
+    it('provides a dedicated Issuance save action that does not require Next Steps', () => {
+        const issuance = drawer.slice(drawer.indexOf('<div :id="`issuance-'), drawer.indexOf('<RequestAuthorizationFields'));
+        expect(issuance).toContain('Save Issuance');
+        expect(issuance).toContain('@click="saveStaffFields(false)"');
+        expect(issuance).toContain(':disabled="saving"');
+    });
+
 
     it('lets CDPH/WIC update both participant name parts from the Participant editor', () => {
         expect(medical).toContain('Participant First Name<input v-model="draft.participantFirstName"');
@@ -265,6 +272,13 @@ describe('request operations UI', () => {
         expect(drawer).toContain('@clear-order="clearDistributorOrder"');
         expect(drawer).toContain('Are you sure you want to clear this planned distributor order?');
     });
+    it('explains whether a planned order needs a saved formula or a selected distributor', () => {
+        const saveOrder = drawer.slice(drawer.indexOf('async function saveDistributorOrder('), drawer.indexOf('async function save('));
+        expect(saveOrder).toContain('Save the formula in Issuance before planning this order.');
+        expect(saveOrder).toContain('Select a distributor before planning this order.');
+        expect(saveOrder).not.toContain('Save the formula in Issuance and select a distributor before planning the order.');
+    });
+
 
     it('blocks new distributor orders when no additional order is needed while keeping planned orders clearable', () => {
         expect(distributorOrder).toContain('<template v-if="plan.cases !== 0">');

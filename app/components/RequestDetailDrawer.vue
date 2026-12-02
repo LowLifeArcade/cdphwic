@@ -386,8 +386,12 @@ async function saveDistributorOrder(formulaIndex: number, selection: { distribut
     const distributor = distributorData.value?.distributors.find(item => item.id === selection.distributorId);
     const key = String(formulaIndex);
     delete distributorOrderFeedback[key];
-    if (!formula || !savedFormula || shipmentFormulaKey(formula) !== shipmentFormulaKey(savedFormula) || !distributor) {
-        distributorOrderFeedback[key] = { failed: true, message: 'Save the formula in Issuance and select a distributor before planning the order.' };
+    if (!formula || !savedFormula || shipmentFormulaKey(formula) !== shipmentFormulaKey(savedFormula)) {
+        distributorOrderFeedback[key] = { failed: true, message: 'Save the formula in Issuance before planning this order.' };
+        return;
+    }
+    if (!distributor) {
+        distributorOrderFeedback[key] = { failed: true, message: 'Select a distributor before planning this order.' };
         return;
     }
     const savedRows = staffShipmentRows(request);
@@ -872,7 +876,7 @@ async function saveAgencyUpdate() {
             class="detail-section cdph-review-section"
         >
             <fieldset class="cdph-fields" :disabled="draft.status === 'denied'">
-            <div :id="`issuance-${request.id}`" class="issuance-heading"><h3>Issuance</h3></div>
+            <div :id="`issuance-${request.id}`" class="issuance-heading issuance-heading-actions"><h3>Issuance</h3><button class="button button-secondary" type="button" :disabled="saving" @click="saveStaffFields(false)">Save Issuance</button></div>
             <fieldset v-for="(authorization,formulaIndex) in draft.formulaAuthorizations" :key="`${authorization.productName}-${authorization.productForm}-${authorization.flavor}`" class="authorization-formula">
                 <legend v-if="(draft.formulaAuthorizations?.length??0)>1">Formula {{ formulaIndex + 1 }} · {{ authorization.formulaName || authorization.productName }}</legend>
             <RequestAuthorizationFields
