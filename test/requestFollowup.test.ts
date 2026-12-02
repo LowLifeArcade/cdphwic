@@ -23,6 +23,22 @@ it('shows legacy reviewer replies without a saved sender role to the Local Agenc
  const read=await readVisibleMoreInfoMessages(db,raw!,getDemoUser('agency'),['followup-response:legacy-reviewer-response'],raw!.revision??0);
  expect(read.moreInfoRequests?.[0]?.responses?.[0]?.readAt).toBeTruthy();
 });
+it('shows an active documentation extension offer only to its Local Agency and keys read state to the offer revision',async()=>{
+ const {requestNotices}=await import('../server/utils/requestNotices');
+ const {db}=surplusDb();
+ const source=await ensureSubmittedRequest(db,{id:9971,submissionId:'extension-offer',agencyId:10,agencyMemberId:100,participantName:'Synthetic',participantDob:'2022-02-10',productName:'Fortini',status:'approved',durationMonths:6,prescriptionAttachment:{storageKey:'safe/rx.pdf',fileName:'rx.pdf',contentType:'application/pdf',size:100},documentationExtensionOffer:{enabled:true,eligibleFrom:'2026-01-01',eligibleThrough:'2027-01-31',updatedAt:'2026-11-01T00:00:00.000Z',updatedBy:getDemoUser('internal').id}});
+ const notices=await requestNotices(db,getDemoUser('agency'),true);
+ expect(notices).toContainEqual(expect.objectContaining({id:`documentation-extension:${source.id}:2026-11-01T00:00:00.000Z`,kind:'documentation-extension-offer',request_id:source.id}));
+ expect(await requestNotices(db,{...getDemoUser('agency'),agencyId:11},true)).toHaveLength(0);
+ await db.prepare('INSERT INTO surplus_notice_reads(notice_id,user_id) VALUES(?,?)').bind(`documentation-extension:${source.id}:2026-11-01T00:00:00.000Z`,getDemoUser('agency').id).run();
+ expect((await requestNotices(db,getDemoUser('agency'),true)).find(n=>n.kind==='documentation-extension-offer')?.is_read).toBe(1);
+ expect(await requestNotices(db,getDemoUser('agency'))).toHaveLength(0);
+ const {updateSubmittedRequest}=await import('../server/utils/submittedRequests');
+ const withdrawn=await updateSubmittedRequest(db,source,{documentationExtensionOffer:{enabled:false,eligibleFrom:'2026-01-01',eligibleThrough:'2027-01-31',updatedAt:'2026-11-02T00:00:00.000Z',updatedBy:getDemoUser('internal').id}});
+ expect((await requestNotices(db,getDemoUser('agency'),true)).some(n=>n.kind==='documentation-extension-offer')).toBe(false);
+ const reenabled=await updateSubmittedRequest(db,withdrawn,{documentationExtensionOffer:{enabled:true,eligibleFrom:'2026-01-01',eligibleThrough:'2027-01-31',updatedAt:'2026-11-03T00:00:00.000Z',updatedBy:getDemoUser('admin').id}});
+ expect((await requestNotices(db,getDemoUser('agency'),true)).find(n=>n.kind==='documentation-extension-offer')?.id).toBe(`documentation-extension:${source.id}:2026-11-03T00:00:00.000Z`);
+});
 it('publishes immutable authorization versions and scopes notices to the request agency',async()=>{
  const {requestNotices}=await import('../server/utils/requestNotices');
  const {db}=surplusDb();const previous=await ensureSubmittedRequest(db,{id:9934,submissionId:'publish',submissionDate:'2026-10-12',agencyId:10,agencyMemberId:100,participantName:'Synthetic',productName:'Fortini',productForm:'ready-to-feed',status:'in_progress',nextSteps:'Published instruction'});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 useHead({bodyAttrs:{class:'requests-brand-page'}});
 import type { ProductRecord } from '~/../shared/domain';
+import {requestUserMatchesIdentity} from '~/../shared/requestScope';
 const route = useRoute();
 const identity = useState<'admin' | 'agency' | 'internal'>('demo-identity', () => 'admin');
 const scope = computed(() => (route.query.scope === 'mine' ? 'mine' : 'all'));
@@ -20,6 +21,7 @@ const { data, error, status, refresh } = await useFetch('/api/requests', {
 const requests = computed(() => data.value?.requests ?? []);
 const products = computed<ProductRecord[]>(() => productData.value?.products ?? []);
 const currentUser = computed(() => data.value?.user);
+const requestViewReady=computed(()=>requestUserMatchesIdentity(currentUser.value,identity.value));
 const availableAgencies = computed(() => {
     const all = agencyData.value?.agencies ?? [];
     if (currentUser.value?.role === 'admin') {
@@ -55,6 +57,7 @@ watch([agencyId, repId, identity], () => refresh());
         </div>
     </div>
     <div
+        v-if="requestViewReady"
         class="filter-bar"
         style="margin-bottom: 16px"
     >
@@ -88,7 +91,7 @@ watch([agencyId, repId, identity], () => refresh());
         <p>Requests could not be loaded. This does not mean they were deleted. Please try again.</p>
         <button class="button button-secondary" type="button" :disabled="status === 'pending'" @click="refresh()">Retry</button>
     </div>
-    <p v-else-if="status === 'pending' && !data" role="status">Loading requests…</p>
+    <p v-else-if="!requestViewReady" role="status">Loading requests for the selected view…</p>
     <RequestList v-else :requests="requests" :products="products" />
 </template>
 

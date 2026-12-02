@@ -18,6 +18,10 @@ import { canSeeAgency, isReviewer } from '../../../shared/surplus';
 import { submissionFields } from '../../../shared/requestEditing';
 import {issueRequestLocalSurplus,syncRequestLocalSurplus} from '../../utils/requestLocalSurplus';
 import {shipmentFormulaKey} from '../../../shared/shipmentFormulas';
+import {documentationExtensionFeatureFlags} from '../../../shared/featureFlags';
+import {evaluateDocumentationExtension,documentationExtensionSuggestedStartDate,isValidDocumentationExtensionOfferWindow} from '../../../shared/documentationExtensions';
+import {localDate} from '../../../shared/surplus';
+import {submittedRequests} from '../../features/requests/persistence';
 export default defineEventHandler(async (event) => {
     const id = Number(getRouterParam(event, 'id'));
     const updates = await readBody<Partial<RequestRecord> & {recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number};reviewDecision?:import('../../utils/submittedRequests').ReviewDecisionCommand;editMoreInfoMessage?:import('../../utils/submittedRequests').MoreInfoMessageEdit;reopenMoreInfo?:boolean;resolveMoreInfo?:boolean;moreInfoReply?:import('../../utils/submittedRequests').MoreInfoReply;moreInfoNote?:import('../../utils/submittedRequests').MoreInfoNoteCommand;requestMoreInfo?:{notes:string};confirmShipmentReceipt?:SimpleShipmentReceiptCommand;shipmentPolicy?:ShipmentPolicyCommand;reserveTransferIndex?:number;deleteShipmentIndex?:number;sendEtaShipmentIndex?:number;confirmShipmentReceipts?:ShipmentReceiptSelection[];shipmentIssue?:ShipmentIssueCommand;shipmentCases?:ShipmentCaseCommand}>(event);
@@ -29,6 +33,26 @@ export default defineEventHandler(async (event) => {
     if (!raw || !canSeeAgency(user, raw.agencyId))
         throw createError({ statusCode: 404, statusMessage: 'Request not found.' });
     const previous = saved ?? (await ensureSubmittedRequest(env.CDPHWIC, raw));
+    if(updates.documentationExtensionOffer!==undefined){
+        if(!documentationExtensionFeatureFlags(useRuntimeConfig(event).public).medicalDocumentationExtensions)throw createError({statusCode:409,statusMessage:'Medical documentation extensions are currently disabled.'});
+        if(!isReviewer(user))throw createError({statusCode:403,statusMessage:'Only CDPH/WIC or Admin can offer a documentation extension.'});
+        if(updates.revision!==(previous.revision??0))throw createError({statusCode:409,statusMessage:'Request changed. Reload before changing the extension offer.'});
+        const offerInput=updates.documentationExtensionOffer as unknown as {enabled?:unknown;eligibleFrom?:unknown;eligibleThrough?:unknown};
+        const enabled=offerInput?.enabled;
+        if(typeof enabled!=='boolean')throw createError({statusCode:400,statusMessage:'Select whether to offer a documentation extension.'});
+        const eligibleFrom=typeof offerInput.eligibleFrom==='string'?offerInput.eligibleFrom:previous.documentationExtensionOffer?.eligibleFrom;
+        const eligibleThrough=typeof offerInput.eligibleThrough==='string'?offerInput.eligibleThrough:previous.documentationExtensionOffer?.eligibleThrough;
+        if(enabled){
+            if(!isValidDocumentationExtensionOfferWindow(eligibleFrom,eligibleThrough))throw createError({statusCode:400,statusMessage:'Enter a valid eligibility start and end date.'});
+            if(!previous.prescriptionAttachment||previous.requestKind==='extension'||previous.documentationExtensionSourceRequestId||!Number.isInteger(previous.durationMonths)||previous.durationMonths!<1||previous.durationMonths!>6||!previous.participantDob)throw createError({statusCode:409,statusMessage:'This request does not have eligible medical documentation for an extension.'});
+            const linked=(await submittedRequests(env.CDPHWIC,user)).filter(request=>request.documentationExtensionSourceRequestId===previous.id);
+            const suggestedStart=documentationExtensionSuggestedStartDate(previous,linked,localDate());
+            const policy=evaluateDocumentationExtension(previous,linked,suggestedStart,[]);
+            if(policy.remainingMonths<=0||!policy.ageOutDate||policy.error.includes('aged out'))throw createError({statusCode:409,statusMessage:'No eligible documentation months remain for an extension.'});
+        }
+        const request=await updateSubmittedRequest(env.CDPHWIC,previous,{documentationExtensionOffer:{enabled,eligibleFrom,eligibleThrough,updatedAt:new Date().toISOString(),updatedBy:user.id}});
+        updateRequestRecord(id,request);return {request};
+    }
     if(updates.recordLocalSurplusIssue){
         if(updates.revision!==(previous.revision??0))throw createError({statusCode:409,statusMessage:'Request changed. Reload before recording the monthly issue.'});
         if(previous.status==='denied')throw createError({statusCode:409,statusMessage:'Reopen this request before recording a surplus issue.'});

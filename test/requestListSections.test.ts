@@ -49,3 +49,13 @@ it('treats an empty or whitespace-only participant query as no search', () => {
     expect(filterAndSortRequests(rows, 'all', 'all', 'participant', '').map(row => row.id)).toEqual([1, 2]);
     expect(filterAndSortRequests(rows, 'all', 'all', 'participant', '  \t ').map(row => row.id)).toEqual([1, 2]);
 });
+
+it('filters requests with active documentation extension offers and composes with search',()=>{
+    const rows=[
+        {...request(1,'opened'),participantName:'Ana Rivera',documentationExtensionOffer:{enabled:true,updatedAt:'2026-11-01T00:00:00Z',updatedBy:1}},
+        {...request(2,'opened'),participantName:'Ana Stone',documentationExtensionOffer:{enabled:false,updatedAt:'2026-11-01T00:00:00Z',updatedBy:1}},
+        {...request(3,'opened'),participantName:'Bea Rivera'},
+    ];
+    expect(filterAndSortRequests(rows,'all','extension-offer','submitted').map(row=>row.id)).toEqual([1]);
+    expect(filterAndSortRequests(rows,'all','extension-offer','submitted','ana').map(row=>row.id)).toEqual([1]);
+});

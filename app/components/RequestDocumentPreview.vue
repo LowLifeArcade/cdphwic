@@ -60,12 +60,10 @@ onBeforeUnmount(() => {
             </button>
         </div>
         <template v-else-if="documentUrl">
-            <a
-                :href="documentUrl"
-                :download="attachment.fileName"
-                class="text-button document-download"
-                >Download {{ attachment.fileName }}</a
-            >
+            <div class="document-actions">
+                <a :href="documentUrl" target="_blank" rel="noopener" class="text-button">Open in new tab</a>
+                <a :href="documentUrl" :download="attachment.fileName" class="text-button document-download">Download {{ attachment.fileName }}</a>
+            </div>
             <RequestPdfPreview
                 v-if="attachment.contentType === 'application/pdf' && documentBlob"
                 :document="documentBlob"
@@ -94,8 +92,8 @@ onBeforeUnmount(() => {
 .request-document-preview > p {
     padding: 16px;
 }
+.document-actions {display:flex;flex-wrap:wrap;gap:8px 16px;padding:10px 16px;}
 .document-download {
-    padding: 10px 16px;
     overflow-wrap: anywhere;
 }
 iframe {

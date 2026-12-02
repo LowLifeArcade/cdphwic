@@ -20,7 +20,8 @@ import {formulaAuthorizations,formatIssuanceMonth,validateFormulaAuthorizations,
 import {transferAuthorizationError,transferEntryQuantity,transferCatalogUnitsPerCase,matchingTransferLot,matchingLocalSurplusLot,surplusShipmentDraft} from '~/../shared/requestTransfers';
 import {localDate,daysRemaining,surplusLotFormulaDescription,type SurplusLot} from '~/../shared/surplus';
 import {canDeleteShipment,storedShipmentRows} from '~/../shared/shipmentDeletion';
-import {shipmentFeatureFlags} from '~/../shared/featureFlags';
+import {shipmentFeatureFlags,documentationExtensionFeatureFlags} from '~/../shared/featureFlags';
+import {evaluateDocumentationExtension,documentationExtensionSuggestedStartDate} from '~/../shared/documentationExtensions';
 import {compactShipmentSummary} from '~/../shared/shipmentSummary';
 import {fulfillmentProgress,hasSplitOrderAllocation,shipmentFulfillmentType} from '~/../shared/fulfillmentAllocations';
 import {formatCaseEquivalent} from '~/../shared/shipmentQuantities';
@@ -111,6 +112,26 @@ const shipmentDeleteNotice=ref('');
 const shipmentPublishNotice=ref<{index:number;updated:boolean}|null>(null);
 const shippingSaveStatus = ref<'idle' | 'saving' | 'saved' | 'failed'>('idle');
 const shipmentFeatures=shipmentFeatureFlags(useRuntimeConfig().public);
+const documentationExtensionsEnabled=documentationExtensionFeatureFlags(useRuntimeConfig().public).medicalDocumentationExtensions;
+const extensionOfferEligibleFrom=ref('');
+const extensionOfferEligibleThrough=ref('');
+watch(()=>[props.request?.id,props.request?.documentationExtensionOffer?.eligibleFrom,props.request?.documentationExtensionOffer?.eligibleThrough],()=>{
+    extensionOfferEligibleFrom.value=props.request?.documentationExtensionOffer?.eligibleFrom??'';
+    extensionOfferEligibleThrough.value=props.request?.documentationExtensionOffer?.eligibleThrough??'';
+},{immediate:true});
+const extensionOfferDatesValid=computed(()=>/^\d{4}-\d{2}-\d{2}$/.test(extensionOfferEligibleFrom.value)&&/^\d{4}-\d{2}-\d{2}$/.test(extensionOfferEligibleThrough.value)&&extensionOfferEligibleFrom.value<=extensionOfferEligibleThrough.value);
+const canManageDocumentationExtension=computed(()=>{
+    const request=props.request;
+    if(!documentationExtensionsEnabled||!canStaffEdit.value||!request?.prescriptionAttachment||request.requestKind==='extension'||request.documentationExtensionSourceRequestId)return false;
+    if(request.documentationExtensionOffer?.enabled)return true;
+    const policy=evaluateDocumentationExtension(request,[],documentationExtensionSuggestedStartDate(request,[],localDate()),[]);
+    return policy.remainingMonths>0&&!!policy.ageOutDate&&!policy.error.includes('aged out');
+});
+async function setDocumentationExtensionOffer(enabled:boolean){
+    if(!props.request||!canManageDocumentationExtension.value)return;
+    if(enabled&&!extensionOfferDatesValid.value){error.value='Enter a valid eligibility start and end date.';return;}
+    await save({documentationExtensionOffer:{enabled,eligibleFrom:extensionOfferEligibleFrom.value,eligibleThrough:extensionOfferEligibleThrough.value,updatedAt:'',updatedBy:0}} as Partial<RequestRecord>);
+}
 const splitOrderTypesEnabled=computed(()=>shipmentFeatures.splitOrderTypes||hasSplitOrderAllocation(props.request??{}));
 const shipmentCaseBalance=computed(()=>(shipmentFeatures.caseReconciliation||shipmentFeatures.potentialOverDelivery)?caseBalance(props.request ?? {}):null);
 const canStaffEdit = computed(() => identity.value === 'admin' || identity.value === 'internal');
@@ -378,20 +399,28 @@ function confirmShipmentDeletion(index:number){deletingShipmentIndex.value=index
 function cancelShipmentDeletion(){deletingShipmentIndex.value=null;deletingDistributorOrder.value=false;}
 async function saveDistributorOrder(formulaIndex: number, selection: { distributorId: string; cases: number; unitsPerCase: number; fulfillmentType?: 'standard' | 'special' }) {
     const request = props.request;
-    if (!request || saving.value || !hasSavedIssuance.value || !canStaffEdit.value) return;
+    if (!request || saving.value || !canStaffEdit.value) return;
     const formula = shipmentFormulaChoices.value[formulaIndex];
-    const savedFormula = formula
-        ? shipmentFormulaOptions(request).find(saved => shipmentFormulaKey(saved) === shipmentFormulaKey(formula))
-        : undefined;
     const distributor = distributorData.value?.distributors.find(item => item.id === selection.distributorId);
     const key = String(formulaIndex);
     delete distributorOrderFeedback[key];
-    if (!formula || !savedFormula || shipmentFormulaKey(formula) !== shipmentFormulaKey(savedFormula)) {
-        distributorOrderFeedback[key] = { failed: true, message: 'Save the formula in Issuance before planning this order.' };
+    if (!formula) {
+        distributorOrderFeedback[key] = { failed: true, message: 'Select a formula in Issuance before planning this order.' };
         return;
     }
     if (!distributor) {
         distributorOrderFeedback[key] = { failed: true, message: 'Select a distributor before planning this order.' };
+        return;
+    }
+    await saveStaffFields(false);
+    if (props.request?.id !== request.id) return;
+    if (error.value) {
+        distributorOrderFeedback[key] = { failed: true, message: error.value };
+        return;
+    }
+    const savedFormula = shipmentFormulaOptions(request).find(saved => shipmentFormulaKey(saved) === shipmentFormulaKey(formula));
+    if (!savedFormula) {
+        distributorOrderFeedback[key] = { failed: true, message: 'The selected formula could not be saved. Review Issuance and try again.' };
         return;
     }
     const savedRows = staffShipmentRows(request);
@@ -760,6 +789,8 @@ async function saveAgencyUpdate() {
                 </div>
                 <div class="request-kind-attachment">
                 <span class="request-tag request-kind-tag">{{ request.requestKind === 'extension' ? 'Extension' : 'New' }}</span>
+                <span v-if="request.documentationExtensionSubmittedLate" class="request-tag late-extension-tag" role="status">Late extension — decide whether to honor</span>
+                <small v-if="request.documentationExtensionOfferWindow">Offer eligibility: {{request.documentationExtensionOfferWindow.eligibleFrom}} to {{request.documentationExtensionOfferWindow.eligibleThrough}}</small>
                 <button v-if="request.prescriptionAttachment" type="button" class="attachment-toggle" title="View medical documentation" :aria-expanded="documentOpen" aria-controls="request-document-panel" @click="documentOpen=!documentOpen"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l10-10a4 4 0 0 1 5.66 5.66L9.41 17.41a2 2 0 0 1-2.83-2.83l9.19-9.19" /></svg><span>Rx</span></button>
                 <RequestMoreInfoDocuments :request="request" />
                 </div>
@@ -811,6 +842,7 @@ async function saveAgencyUpdate() {
             <p v-if="identity==='agency' && hasSpecialOrder(request)" class="special-order-delivery-notice" role="status"><strong>Special Order</strong> · Product will take up to 3+ weeks for delivery.</p>
             <span>Submitted {{ formatDisplayDate(request.submissionDate) }}</span>
         </div>
+        <div v-if="request.documentationExtensionNote" class="detail-section extension-review-note"><strong>Local Agency extension note</strong><p>{{request.documentationExtensionNote}}</p></div>
         <RequestHistory :key="request.id" :family-id="String(request.participantFamilyId ?? '')" :individual-id="request.wicIndividualId ?? ''" :name="request.participantName" :dob="request.participantDob ?? ''" :current-id="request.id" context="review" :suspended="documentOpen" @preview="historyOpen=$event; if($event) documentOpen=false" />
         <button v-if="canCollapseReviewDetails" class="review-details-toggle" type="button" :aria-expanded="reviewDetailsExpanded" :aria-controls="`review-details-${request.id}`" @click="reviewDetailsExpanded=!reviewDetailsExpanded"><span>Participant and Medical Details</span><span aria-hidden="true">{{reviewDetailsExpanded?'⌃':'⌄'}}</span></button>
         <div :id="`review-details-${request.id}`" v-show="!canCollapseReviewDetails || reviewDetailsExpanded">
@@ -876,7 +908,7 @@ async function saveAgencyUpdate() {
             class="detail-section cdph-review-section"
         >
             <fieldset class="cdph-fields" :disabled="draft.status === 'denied'">
-            <div :id="`issuance-${request.id}`" class="issuance-heading issuance-heading-actions"><h3>Issuance</h3><button class="button button-secondary" type="button" :disabled="saving" @click="saveStaffFields(false)">Save Issuance</button></div>
+            <div :id="`issuance-${request.id}`" class="issuance-heading"><h3>Issuance</h3></div>
             <fieldset v-for="(authorization,formulaIndex) in draft.formulaAuthorizations" :key="`${authorization.productName}-${authorization.productForm}-${authorization.flavor}`" class="authorization-formula">
                 <legend v-if="(draft.formulaAuthorizations?.length??0)>1">Formula {{ formulaIndex + 1 }} · {{ authorization.formulaName || authorization.productName }}</legend>
             <RequestAuthorizationFields
@@ -944,6 +976,13 @@ async function saveAgencyUpdate() {
             </fieldset>
             <div class="issuance-heading"><h3><label :for="`next-steps-${request.id}`">Next Steps <span aria-hidden="true">*</span></label></h3></div>
             <textarea :id="`next-steps-${request.id}`" v-model="draft.nextSteps" class="form-textarea" placeholder="Add instructions or follow-up notes." required aria-required="true" />
+            <div v-if="canManageDocumentationExtension" class="documentation-extension-offer">
+                <p>Allow this Local Agency to request an extension using the existing medical documentation. Duration is limited by the documentation and participant age.</p>
+                <div class="extension-offer-date-fields"><label>Eligibility starts<input v-model="extensionOfferEligibleFrom" class="form-input" type="date" required /></label><label>Eligibility ends<input v-model="extensionOfferEligibleThrough" class="form-input" type="date" required /></label></div>
+                <p v-if="request.documentationExtensionOffer?.enabled" role="status">Offer window: {{request.documentationExtensionOffer.eligibleFrom}} to {{request.documentationExtensionOffer.eligibleThrough}}. Local Agencies may submit up to five days late for reviewer consideration.</p>
+                <button class="button button-secondary" type="button" :disabled="saving||!extensionOfferDatesValid" @click="setDocumentationExtensionOffer(true)">{{request.documentationExtensionOffer?.enabled?'Update Eligibility Window':'Offer Extension'}}</button>
+                <button v-if="request.documentationExtensionOffer?.enabled" class="button button-ghost" type="button" :disabled="saving" @click="setDocumentationExtensionOffer(false)">Withdraw Extension Offer</button>
+            </div>
             <p v-if="error" class="form-error" role="alert">{{error}}</p>
             <div class="staff-save-action">
                 <button

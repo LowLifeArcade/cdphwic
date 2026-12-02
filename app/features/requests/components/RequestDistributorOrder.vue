@@ -52,7 +52,7 @@ const preview = computed(() => Number.isSafeInteger(cases.value) && Number(cases
     distributor: distributor.value?.name,
 } : undefined);
 const previewPlan = computed(() => supplyPlanWithDistributorPreview(plan.value, preview.value));
-const canSave = computed(() => props.issuanceSaved && !props.busy && plan.value.supply.total > 0 &&
+const canSave = computed(() => !props.busy && plan.value.supply.total > 0 &&
     !!distributor.value && Number.isSafeInteger(cases.value) && Number(cases.value) > 0 &&
     recommendedCases.value !== undefined && Number(cases.value) <= recommendedCases.value &&
     validUnitSize(props.unitsPerCase) && (!props.splitOrders || !!fulfillmentType.value));
@@ -92,7 +92,7 @@ watch(maxQuantityReached, reached => {
         <template v-else>
             <template v-if="plan.cases !== 0">
             <p v-if="maxQuantityReached" class="muted-copy" role="status">The recommended quantity has been reached, so Distributor and Cases to Plan are disabled to prevent excess inventory. Clear a planned order below to make changes.</p>
-            <p class="muted-copy" v-if="!issuanceSaved">Save Issuance before saving a distributor order plan.</p>
+            <p class="muted-copy" v-if="!issuanceSaved">Save Planned Order also saves Issuance.</p>
             <p class="muted-copy" v-else-if="!validUnitSize(unitsPerCase)">Set Units per Case in Issuance to plan this order.</p>
             <p v-if="distributorStatus === 'error'" class="form-error" role="alert">Distributors could not be loaded.
                 <button class="text-button" type="button" @click="emit('retryDistributors')">Retry</button>

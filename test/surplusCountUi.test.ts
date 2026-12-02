@@ -68,6 +68,21 @@ describe('Formula Surplus agency count and lot groups',()=>{
   expect(page).toContain('Donation Date');
  });
 
+ it('offers Record Donation to authorized users and requires a donation destination',()=>{
+  expect(page).toContain("v-if=\"selected && lotDisposition(selected)==='donation' && availableUnits(selected)>0\"");
+  expect(page).toContain('>Record Donation</button>');
+  expect(page).toContain('Where donated to');
+  expect(page).toContain('v-model="input.donatedTo"');
+  expect(page).toContain(':required="modal===\'donate\'"');
+  expect(page).toContain('donatedTo: input.donatedTo');
+  expect(page).not.toContain('Request / reference');
+ });
+
+ it('offers Record Destruction directly on eligible expired disposition rows',()=>{
+  expect(page).toContain("section.title==='Expired' && (lot.expiredUnits>0 || availableUnits(lot)>0)");
+  expect(page).toContain("@click=\"start('destroy',lot)\">Record Destruction</button>");
+ });
+
  it('allows corrections from history while leaving original movement rows visible',()=>{
   expect(page).toContain('h.correctable');
   expect(page).toContain("start('correct-entry',selected,h)");
@@ -201,7 +216,7 @@ describe('Formula Surplus agency count and lot groups',()=>{
  it('uses title case and shows formula description, location, and expiration in action headers',()=>{
   expect(page).toContain("new:'Record Surplus'");
   expect(page).toContain("confirm:'Confirm Actual Usable, Uncommitted Surplus'");
-  expect(page).toContain("donate:'Record Formula Donation'");
+  expect(page).toContain("donate:'Record Donation'");
   expect(page).toContain("destroy:'Record Verified Destruction'");
   expect(page).toContain("'correct-entry':'Correct Inventory Entry'");
   expect(page).toContain("'correct-expiry':'Correct Verified Expiration Date'");

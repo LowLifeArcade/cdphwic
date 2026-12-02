@@ -1,5 +1,14 @@
 import type { RequestRecord, RequestScope, SessionUser } from './domain';
 
+export type RequestViewIdentity='admin'|'agency'|'internal';
+
+export function requestUserMatchesIdentity(user:SessionUser|undefined,identity:RequestViewIdentity):boolean {
+    if(!user)return false;
+    if(identity==='admin')return user.role==='admin';
+    if(user.role==='admin')return false;
+    return user.memberType===identity;
+}
+
 export function canAccessAdminFeatures(user: SessionUser): boolean {
     return user.role === 'admin';
 }

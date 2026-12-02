@@ -5,7 +5,8 @@ import {persistSurplusSubmission} from '../server/utils/surplusReports';
 import {getDemoUser} from '../server/utils/session';
 import {submittedRequest} from '../server/utils/submittedRequests';
 import type {RequestRecord} from '../shared/domain';
-vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:true,shipmentCaseReconciliation:true,shipmentPotentialOverDelivery:true}}));
+let medicalDocumentationExtensionsEnabled=false;
+vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:true,shipmentCaseReconciliation:true,shipmentPotentialOverDelivery:true,medicalDocumentationExtensions:medicalDocumentationExtensionsEnabled}}));
 vi.stubGlobal('defineEventHandler',(fn:unknown)=>fn);
 vi.stubGlobal('getRouterParam',()=> '1000998');
 vi.stubGlobal('getHeader',(event:any)=>event.identity);
@@ -32,6 +33,22 @@ it('allows operational notes with an unchanged empty surplus list',async()=>{
  event.body={repNotes:'Delivery note',surplusItems:[]};
  const result=await put(event as never);
  expect(result.request.repNotes).toBe('Delivery note');
+});
+it('lets only reviewers offer eligible documentation extensions when the feature flag is enabled',async()=>{
+ const event=await fixture();const {submittedRequest}=await import('../server/utils/submittedRequests');
+ const {updateSubmittedRequest}=await import('../server/utils/submittedRequests');
+ const initial=(await submittedRequest(event.db,1000998,getDemoUser('agency')))!;
+ const source=await updateSubmittedRequest(event.db,initial,{participantDob:'2022-03-10',benefitsStartDate:'2026-03-01',prescriptionAttachment:{storageKey:'private/rx.pdf',fileName:'rx.pdf',contentType:'application/pdf',size:10},durationMonths:6});
+ medicalDocumentationExtensionsEnabled=false;event.identity='internal';event.body={revision:source.revision,documentationExtensionOffer:{enabled:true,eligibleFrom:'2026-01-01',eligibleThrough:'2027-01-31'}};
+ await expect(put(event as never)).rejects.toMatchObject({statusCode:409});
+ medicalDocumentationExtensionsEnabled=true;
+ event.identity='agency';await expect(put(event as never)).rejects.toMatchObject({statusCode:403});
+ event.identity='internal';const result=await put(event as never);
+ expect(result.request.documentationExtensionOffer).toMatchObject({enabled:true,updatedBy:getDemoUser('internal').id});
+ expect(result.request.documentationExtensionOffer?.updatedAt).not.toBe('');
+ event.body={revision:result.request.revision,documentationExtensionOffer:{enabled:false,updatedBy:999}};
+ const withdrawn=await put(event as never);expect(withdrawn.request.documentationExtensionOffer).toMatchObject({enabled:false,updatedBy:getDemoUser('internal').id});
+ medicalDocumentationExtensionsEnabled=false;
 });
 it('locks a submission when a reviewer reads its detail endpoint',async()=>{
  const event=await fixture();

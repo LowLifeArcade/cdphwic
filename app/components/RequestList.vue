@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {shipmentFeatureFlags} from '~/../shared/featureFlags';
+import {documentationExtensionFeatureFlags,shipmentFeatureFlags} from '~/../shared/featureFlags';
 import {caseBalance,shipmentListSummary} from '~/../shared/shipmentCaseTracking';
 import {localDate} from '~/../shared/surplus';
 import {deliveryCategory,filterAndSortRequests,requestsInSection,type RequestListSection,type DeliveryFilter,type RequestTagFilter,type RequestListSort} from '~/../shared/requestListFilters';
@@ -8,6 +8,7 @@ import {fulfillmentProgress,hasSplitOrderAllocation} from '~/../shared/fulfillme
 import {formatEtaDate,formatDisplayDate,formulaFormLabel} from '~/../shared/requestPresentation';
 import {formatShippingAddress} from '~/../shared/shipping';
 import {canEditSubmission,hasPendingMoreInfo} from '~/../shared/requestEditing';
+import {documentationExtensionOfferAvailable,documentationExtensionOfferState} from '~/../shared/documentationExtensions';
 import type { ProductRecord, RequestRecord } from '~/../shared/domain';
 const props = defineProps<{ requests: RequestRecord[]; products: ProductRecord[] }>();
 const identity = useState<'admin' | 'agency' | 'internal'>('demo-identity', () => 'admin');
@@ -30,9 +31,11 @@ function etaLabel(request:RequestRecord){
     return summary.total&&!summary.awaiting?'All deliveries closed':'';
 }
 const shipmentFeatures=shipmentFeatureFlags(useRuntimeConfig().public);
+const documentationExtensionFeatures=documentationExtensionFeatureFlags(useRuntimeConfig().public);
 function showSplitOrderProgress(request:RequestRecord){return shipmentFeatures.splitOrderTypes||hasSplitOrderAllocation(request);}
 function needsCaseReview(request:RequestRecord) {if(!shipmentFeatures.caseReconciliation&&!shipmentFeatures.potentialOverDelivery)return false;const balance=caseBalance(request);return (shipmentFeatures.caseReconciliation&&(balance.excess>0||balance.needsApproval))||(shipmentFeatures.potentialOverDelivery&&balance.projectedExcess>0);}
 const section = ref<RequestListSection>('active');
+const showExtensionOffers=ref(false);
 const activeRequests = computed(() => requestsInSection(props.requests, 'active'));
 const completedRequests = computed(() => requestsInSection(props.requests, 'completed'));
 const sectionRequests = computed(() => requestsInSection(props.requests, section.value));
@@ -41,19 +44,23 @@ const sectionTabs = computed(() => [
     {value: 'completed' as const, label: 'Completed', count: completedRequests.value.length},
     {value: 'all' as const, label: 'All', count: props.requests.length},
 ]);
+const extensionOffersTabVisible=computed(()=>identity.value==='agency'&&documentationExtensionFeatures.medicalDocumentationExtensions);
 function onTabKeydown(event: KeyboardEvent, index: number) {
     let next: number;
-    if (event.key === 'ArrowRight') next = (index + 1) % sectionTabs.value.length;
-    else if (event.key === 'ArrowLeft') next = (index + sectionTabs.value.length - 1) % sectionTabs.value.length;
+    const tabCount=sectionTabs.value.length+(extensionOffersTabVisible.value?1:0);
+    if (event.key === 'ArrowRight') next = (index + 1) % tabCount;
+    else if (event.key === 'ArrowLeft') next = (index + tabCount - 1) % tabCount;
     else if (event.key === 'Home') next = 0;
     else if (event.key === 'End') next = sectionTabs.value.length - 1;
     else return;
     event.preventDefault();
-    changeSection(sectionTabs.value[next]!.value);
+    if(extensionOffersTabVisible.value&&next===sectionTabs.value.length)changeExtensionOffers();
+    else changeSection(sectionTabs.value[next % sectionTabs.value.length]!.value);
     const tabs = (event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('[role=tab]');
     tabs?.[next]?.focus();
 }
-function changeSection(value: RequestListSection) { section.value = value; selected.value = null; }
+function changeSection(value: RequestListSection) { section.value = value; showExtensionOffers.value=false; selected.value = null; }
+function changeExtensionOffers(){showExtensionOffers.value=true;selected.value=null;}
 const deliveryFilter = ref<DeliveryFilter>('all');
 const tagFilter = ref<RequestTagFilter>('all');
 const sortBy = ref<RequestListSort>('submitted');
@@ -61,6 +68,14 @@ const participantSearchDraft = ref('');
 const participantQuery = ref('');
 function submitParticipantSearch() { participantQuery.value=participantSearchDraft.value; }
 const visibleRequests = computed(()=>filterAndSortRequests(sectionRequests.value,deliveryFilter.value,tagFilter.value,sortBy.value,participantQuery.value));
+const availableDocumentationExtensionOffers=computed(()=>{
+    if(identity.value!=='agency'||!documentationExtensionFeatures.medicalDocumentationExtensions)return [];
+    return props.requests.filter(request=>{
+        const linkedExtensions=props.requests.filter(candidate=>candidate.documentationExtensionSourceRequestId===request.id);
+        return documentationExtensionOfferAvailable(request,linkedExtensions,listToday.value);
+    });
+});
+function extensionOfferProductSummary(request:RequestRecord){return formulaOrders(request).map(formula=>formula.productName).filter(Boolean).join(' · ')||request.productName;}
 watch(identity,()=>{selected.value=null;});
 const selectedIndex = computed(() => visibleRequests.value.findIndex((request) => request.id === selected.value?.id));
 const previousRequest = computed(() => visibleRequests.value[selectedIndex.value - 1]);
@@ -97,14 +112,27 @@ watch([()=>route.query.request,()=>props.requests],async([id],[previousId])=>{co
 
 <template>
     <p v-if="openError" role="alert">{{openError}}</p>
-    <div class="request-section-tabs" role="tablist" aria-label="Request status">
+    <div class="request-section-tabs" role="tablist" aria-label="Request views">
         <button v-for="(tab, index) in sectionTabs" :id="`request-tab-${tab.value}`" :key="tab.value"
-            type="button" role="tab" :aria-selected="section === tab.value" aria-controls="request-list-panel"
-            :tabindex="section === tab.value ? 0 : -1" @click="changeSection(tab.value)" @keydown="onTabKeydown($event, index)">
+            type="button" role="tab" :aria-selected="!showExtensionOffers && section === tab.value" aria-controls="request-list-panel"
+            :tabindex="!showExtensionOffers && section === tab.value ? 0 : -1" @click="changeSection(tab.value)" @keydown="onTabKeydown($event, index)">
             {{ tab.label }} <span class="request-tab-count">{{ tab.count }}</span>
         </button>
+        <button v-if="extensionOffersTabVisible" id="request-tab-extension-offers" type="button" role="tab" :aria-selected="showExtensionOffers" aria-controls="request-list-panel" :tabindex="showExtensionOffers?0:-1" @click="changeExtensionOffers" @keydown="onTabKeydown($event,sectionTabs.length)">Extension Offers <span class="request-tab-count">{{availableDocumentationExtensionOffers.length}}</span></button>
     </div>
-    <div id="request-list-panel" role="tabpanel" :aria-labelledby="`request-tab-${section}`">
+    <section v-if="showExtensionOffers" id="request-list-panel" role="tabpanel" aria-labelledby="request-tab-extension-offers" class="documentation-extension-offers">
+        <div class="documentation-extension-offers-heading">
+            <h2 id="documentation-extension-offers-heading">Extension Offers</h2>
+        </div>
+        <p class="muted-copy">Review an offer using the existing medical documentation. Submissions are accepted during the eligibility window and for five days afterward for reviewer consideration.</p>
+        <div v-for="request in availableDocumentationExtensionOffers" :key="request.id" class="documentation-extension-offer-row">
+            <div><strong>{{request.participantName}}</strong><span>{{extensionOfferProductSummary(request)}}</span><small>Eligibility: {{request.documentationExtensionOffer?.eligibleFrom}} to {{request.documentationExtensionOffer?.eligibleThrough}} · {{documentationExtensionOfferState(request.documentationExtensionOffer,listToday)}}</small></div>
+            <NuxtLink v-if="documentationExtensionOfferState(request.documentationExtensionOffer,listToday)==='open'||documentationExtensionOfferState(request.documentationExtensionOffer,listToday)==='late'||documentationExtensionOfferState(request.documentationExtensionOffer,listToday)==='upcoming'" class="button button-secondary" :to="`/requests/extensions/${request.id}`">Review extension</NuxtLink>
+            <span v-else class="muted-copy">Offer expired. Contact CDPH/WIC.</span>
+        </div>
+        <p v-if="!availableDocumentationExtensionOffers.length" class="empty-state">No extension offers are currently available.</p>
+    </section>
+    <div v-if="!showExtensionOffers" id="request-list-panel" role="tabpanel" :aria-labelledby="`request-tab-${section}`">
     <div class="filter-bar request-list-controls">
         <form class="participant-search-form" @submit.prevent="submitParticipantSearch">
             <label for="participant-name-search">Participant</label>
@@ -112,7 +140,7 @@ watch([()=>route.query.request,()=>props.requests],async([id],[previousId])=>{co
             <button class="button button-secondary" type="submit">Search</button>
         </form>
         <label>Delivery<select v-model="deliveryFilter" class="filter-select"><option value="all">All deliveries</option><option value="awaiting">Awaiting Receipt</option><option value="partial">Partially Received</option><option value="received">Fully Received</option><option value="issue">Shipment Issue</option></select></label>
-        <label>Tags<select v-model="tagFilter" class="filter-select"><option value="all">All tags</option><option value="new">New</option><option value="extension">Extension</option><option value="approved">Approved</option><option value="special">Special Order</option></select></label>
+        <label>Tags<select v-model="tagFilter" class="filter-select"><option value="all">All tags</option><option value="new">New</option><option value="extension">Extension</option><option v-if="documentationExtensionFeatures.medicalDocumentationExtensions" value="extension-offer">Extension offered</option><option value="approved">Approved</option><option value="special">Special Order</option></select></label>
         <label>Sort by<select v-model="sortBy" class="filter-select"><option value="submitted">Submitted Date (newest first)</option><option value="eta">ETA (earliest first)</option><option value="participant">Participant Name (A–Z)</option></select></label>
         <span class="muted-copy">{{visibleRequests.length}} shown</span>
     </div>
@@ -129,6 +157,7 @@ watch([()=>route.query.request,()=>props.requests],async([id],[previousId])=>{co
                 <strong>{{ request.participantName }}</strong>
                 <span class="participant-request-meta">
                     <span class="request-tag request-kind-tag">{{ request.requestKind === 'extension' ? 'Extension' : 'New' }}</span>
+                <span v-if="request.documentationExtensionSubmittedLate" class="request-tag late-extension-tag" title="Submitted after the eligibility end date; review whether to honor">Late extension</span>
                     <small>{{ request.participantFamilyId ?? '—' }}</small>
                 </span>
             </span>
@@ -145,6 +174,7 @@ watch([()=>route.query.request,()=>props.requests],async([id],[previousId])=>{co
             <span
                 ><span class="request-status-tags">
                     <StatusBadge v-if="!hasPendingMoreInfo(request) && !(allFormulasSpecialOrder(request) && request.status==='in_progress')" :status="agencyIssuancePending(request)?'pending':request.status" />
+                    <span v-if="documentationExtensionFeatures.medicalDocumentationExtensions && request.documentationExtensionOffer?.enabled" class="request-tag documentation-extension-offer-tag">Extension offered</span>
                 <span v-if="hasPendingMoreInfo(request)" class="request-tag more-info-status" title="Returned to Local Agency for more information" role="status">Pending More Info</span>
                     <span v-if="identity!=='agency' && needsCaseReview(request)" class="request-tag shipping-issue-tag">Case Count Review</span>
                     <span v-if="deliveryCategory(request) === 'issue'" class="request-tag shipping-issue-tag">Shipping Issue</span>
@@ -220,6 +250,14 @@ watch([()=>route.query.request,()=>props.requests],async([id],[previousId])=>{co
 .request-row {border-bottom:0;}
 .request-edit-link {position:absolute;right:12px;bottom:5px;padding:3px 6px;color:var(--purple-light);font-size:0.72rem;border-radius:4px;background:var(--surface);}
 .request-edit-link:hover {text-decoration:underline;}
+.documentation-extension-offers {margin:0 0 20px;padding:16px;border:1px solid var(--border);border-radius:10px;background:var(--surface-raised);}
+.documentation-extension-offers-heading {display:flex;align-items:center;gap:8px;}
+.documentation-extension-offers-heading h2 {margin:0;font-size:1.15rem;}
+.documentation-extension-offers > .muted-copy {margin:6px 0 12px;}
+.documentation-extension-offer-row {display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-top:1px solid var(--border);}
+.documentation-extension-offer-row > div {display:grid;gap:4px;min-width:0;}
+.documentation-extension-offer-row > div span {color:var(--muted);}
+@media(max-width:600px){.documentation-extension-offer-row{align-items:flex-start;flex-direction:column;}}
 </style>
 
 <style scoped>

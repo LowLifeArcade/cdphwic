@@ -21,7 +21,7 @@ export async function refreshSurplusNotices(db: D1Database, today = localDate())
                 .run();
     }
 }
-export async function listSurplusNotices(db: D1Database, user: SessionUser) {
+export async function listSurplusNotices(db: D1Database, user: SessionUser, medicalDocumentationExtensions = false) {
     await refreshSurplusNotices(db);
     const today = localDate();
     const rows = await db
@@ -72,7 +72,7 @@ export async function listSurplusNotices(db: D1Database, user: SessionUser) {
         }];
     }) : [];
     return [
-        ...await requestNotices(db,user),
+        ...await requestNotices(db,user,medicalDocumentationExtensions),
         ...availabilityNotices,
         ...transferNotices,
         ...notices,

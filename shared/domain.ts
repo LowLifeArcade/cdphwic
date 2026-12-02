@@ -189,6 +189,12 @@ export interface RequestRecord {
     receivedPhotos?: string[];
     replacementRequested?: boolean;
     requestKind?: 'new' | 'extension';
+    documentationExtensionSourceRequestId?: number;
+    documentationExtensionOperationId?: string;
+    documentationExtensionNote?: string;
+    documentationExtensionOfferWindow?: { eligibleFrom: string; eligibleThrough: string };
+    documentationExtensionSubmittedLate?: boolean;
+    documentationExtensionOffer?: { enabled: boolean; updatedAt: string; updatedBy: number; eligibleFrom?: string; eligibleThrough?: string };
     breastfeedingStatus?: BreastfeedingStatus | '';
     breastfeedingDiscontinuedDate?: string;
     dateGivenToReview?: string;

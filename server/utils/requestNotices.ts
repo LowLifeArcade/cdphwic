@@ -10,18 +10,25 @@ import {shipmentQuantities,formatShipmentUnits} from '../../shared/shipmentQuant
 import {requestShipments} from '../../shared/requestShipments';
 import {shipmentDispatched} from '../../shared/shipmentReceipts';
 import {normalizeMoreInfoSenders} from './moreInfoPresentation';
+import {documentationExtensionOfferAvailable,documentationExtensionOfferState} from '../../shared/documentationExtensions';
 function anticipatedEta(savedAt:string){const savedDate=new Date(savedAt);if(!Number.isFinite(savedDate.getTime()))return undefined;const date=new Date(`${localDate(savedDate)}T00:00:00.000Z`);date.setUTCDate(date.getUTCDate()+21);return date.toISOString().slice(0,10);}
-export async function requestNotices(db:D1Database,user:SessionUser){
+export async function requestNotices(db:D1Database,user:SessionUser,medicalDocumentationExtensions=false){
  const reviewer=isReviewer(user);
  if(!reviewer&&(user.memberType!=='agency'||!user.agencyId))return [];
  const records=await (reviewer?db.prepare('SELECT request_json FROM surplus_submissions'):db.prepare('SELECT request_json FROM surplus_submissions WHERE agency_id=?').bind(user.agencyId)).all<{request_json:string}>();
  const reads=await db.prepare('SELECT notice_id FROM surplus_notice_reads WHERE user_id=?').bind(user.id).all<{notice_id:string}>();
  const seen=new Set(reads.results.map(row=>row.notice_id));
+ const allRequests=records.results.map(row=>JSON.parse(row.request_json) as RequestRecord);
  const notices:Array<{id:string;kind:string;title:string;request_id:number;participant_name:string;submission_date?:string;formula_label?:string;anticipated_eta?:string;actual_eta?:string;notes:string;version_id?:string;transfer_id?:string;is_read:number}>=[];
  for(const row of records.results){
   const request=normalizeMoreInfoSenders(JSON.parse(row.request_json) as RequestRecord);
   if(!canSeeAgency(user,request.agencyId))continue;
   const formulaLabel=requestFormulas(request).map(formula=>shipmentFormulaLabel({productName:formula.otherFormulaName||formula.productName,productForm:formula.productForm,flavor:formula.flavor})).join(' + ');
+  const offer=request.documentationExtensionOffer;
+  if(!reviewer&&medicalDocumentationExtensions&&offer?.enabled){
+   const linked=allRequests.filter(candidate=>candidate.documentationExtensionSourceRequestId===request.id);
+   if(documentationExtensionOfferAvailable(request,linked,localDate())&&['open','late'].includes(documentationExtensionOfferState(offer,localDate()))){const id=`documentation-extension:${request.id}:${offer.updatedAt}`;notices.push({id,kind:'documentation-extension-offer',title:'Medical Documentation Extension Available',request_id:request.id,participant_name:request.participantName,submission_date:request.submissionDate,formula_label:formulaLabel,notes:'Review the prefilled extension request, confirm Health Insurance and Medi-Cal Status, update the Benefits Start Date and requested months, and add a note. The existing medical documentation will be reused.',is_read:seen.has(id)?1:0});}
+  }
   if(reviewer){
    for(const note of request.moreInfoRequests??[])if(!note.deletedAt)for(const response of note.responses??[])if(response.respondedAs!=='reviewer'){const id=`followup-response:${response.id}`;notices.push({id,kind:'request-response',title:'Local Agency Response — Request More Info',request_id:request.id,participant_name:request.participantName,submission_date:request.submissionDate,formula_label:formulaLabel,notes:response.notes,is_read:seen.has(id)?1:0});}
    continue;

@@ -168,6 +168,8 @@ export async function executeSurplusCommand(
     } else if (c.kind === 'deduct') {
         if(c.reason==='Request fulfillment')fail('Use Use in Request to fulfill a request.');
         if (!c.reason?.trim()) fail('A reason is required.');
+        if (c.reason === 'Donation' && !c.donatedTo?.trim()) fail('Enter where the formula was donated.');
+        if (c.reason === 'Donation' && c.donatedTo!.trim().length > 200) fail('Enter a destination of 200 characters or fewer.');
         if (c.reason === 'Destruction') {
             if (!c.confirmerName?.trim() || !c.date || !validDate(c.date) || c.date > today)
                 fail('Verified destruction date and staff name are required.');
@@ -374,7 +376,7 @@ export async function executeSurplusCommand(
                 c.kind==='correct-entry'?correctionTarget.request_ref??'':c.requestRef??'',
                 c.kind==='correct-entry'
                 ? JSON.stringify({ reason:'Correction',note:c.reason,staff:c.confirmerName,date:c.date,correctedQuantity,...(c.correctedFormulaName!==undefined?{correctedFormulaName:c.correctedFormulaName,correctedForm:c.correctedForm,correctedFlavor:c.correctedFlavor??'',correctedPackaging:c.correctedPackaging}:{}),...(c.correctedExpirationDate!==undefined?{correctedExpirationDate:c.correctedExpirationDate}:{}) })
-                    : JSON.stringify({ reason: c.reason ?? '', staff: c.confirmerName, date: c.date }),
+                    : JSON.stringify({ reason: c.reason ?? '', staff: c.confirmerName, date: c.date, ...(c.reason === 'Donation' ? { donatedTo: c.donatedTo!.trim() } : {}) }),
                 correctionOf??null,
                 correctedQuantity,
                 movementLot,

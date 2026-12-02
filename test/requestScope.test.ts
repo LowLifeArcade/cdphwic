@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RequestRecord, SessionUser } from '../shared/domain';
-import { canAccessAdminFeatures, filterRequestsByScope } from '../shared/requestScope';
+import { canAccessAdminFeatures, filterRequestsByScope, requestUserMatchesIdentity } from '../shared/requestScope';
 
 const requests: RequestRecord[] = [
     {
@@ -73,5 +73,12 @@ describe('request scope rules', () => {
     it('allows admins to access admin features', () => {
         expect(canAccessAdminFeatures(admin)).toBe(true);
         expect(canAccessAdminFeatures(agencyMember)).toBe(false);
+    });
+
+    it('does not treat a stale API user as the newly selected request identity',()=>{
+        expect(requestUserMatchesIdentity(admin,'agency')).toBe(false);
+        expect(requestUserMatchesIdentity(agencyMember,'agency')).toBe(true);
+        expect(requestUserMatchesIdentity(internalMember,'agency')).toBe(false);
+        expect(requestUserMatchesIdentity(undefined,'admin')).toBe(false);
     });
 });

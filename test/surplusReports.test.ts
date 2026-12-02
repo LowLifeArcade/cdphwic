@@ -170,7 +170,7 @@ describe('surplus reporting and notices', () => {
             executeSurplusCommand(
                 db,
                 admin,
-                { kind: 'deduct', operationId: 'd', lotId: lot.id, quantity: 1, requestRef: 'r', reason: 'Donation' },
+                { kind: 'deduct', operationId: 'd', lotId: lot.id, quantity: 1, requestRef: 'r', reason: 'Donation', donatedTo: 'Community Clinic' },
                 '2026-10-26',
             ),
         ).rejects.toThrow();

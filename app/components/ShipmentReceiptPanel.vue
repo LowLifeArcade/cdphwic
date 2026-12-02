@@ -8,7 +8,8 @@ import {shipmentReceived,shipmentDispatched,shipmentReceiptKey} from '~/../share
 import {shipmentQuantities,validUnitSize,shipmentUnitSize,inputShipmentUnits,formatShipmentUnits,receiptQuantityKey} from '~/../shared/shipmentQuantities';
 import {shipmentIssueKey} from '~/../shared/shipmentIssues';
 import {formatEtaDate,submissionDateOnly} from '~/../shared/requestPresentation';
-const props=defineProps<{request:RequestRecord;shipment:RequestShipment;index:number;canConfirm:boolean;catalogUnitsPerCase?:number;disabled?:boolean}>();
+const props=defineProps<{request:RequestRecord;shipment:RequestShipment;shipmentId?:string;index:number;displayIndex?:number;canConfirm:boolean;catalogUnitsPerCase?:number;disabled?:boolean}>();
+const labelIndex=computed(()=>props.displayIndex??props.index);
 const emit=defineEmits<{updated:[request:RequestRecord];editing:[value:boolean]}>();
 const receiptQuantities=shipmentFeatureFlags(useRuntimeConfig().public).receiptQuantities;
 const identity=useState<'admin'|'agency'|'internal'>('demo-identity',()=> 'admin');
@@ -62,16 +63,16 @@ async function submit(){
         if(record){
             record=await refreshReceiptEvidence(record,props.index,async()=>{
                 const fresh=await $fetch<{request:RequestRecord}>(`/api/requests/${record!.id}`,{headers:{'x-demo-user':identity.value}});return fresh.request;
-            });
+            },props.shipmentId);
             evidenceRetry.value=record;emit('updated',record);
         }
         if(!record){
-            const selection={...(!validUnitSize(props.shipment.unitsPerCase)&&validUnitSize(props.catalogUnitsPerCase)?{catalogUnitsPerCase:props.catalogUnitsPerCase}:{}),index:props.index,key:key.value,expectedReceipt:expected.value,expectedIssue:expectedIssue.value,issueNotes:notes.value,receivedCases:Number(cases.value),receivedLooseUnits:Number(loose.value),damagedCases:Number(damagedCases.value),damagedLooseUnits:Number(damagedLoose.value)};
-            const result=await $fetch<{request:RequestRecord}>(`/api/requests/${props.request.id}`,{method:'PUT',headers:{'x-demo-user':identity.value},body:receiptQuantities?{confirmShipmentReceipts:[selection]}:{confirmShipmentReceipt:{index:props.index,key:key.value,expectedReceipt:expected.value,expectedIssue:expectedIssue.value,damaged:damage.value,issueNotes:notes.value}}});
+            const selection={...(!validUnitSize(props.shipment.unitsPerCase)&&validUnitSize(props.catalogUnitsPerCase)?{catalogUnitsPerCase:props.catalogUnitsPerCase}:{}),...(props.shipmentId?{shipmentId:props.shipmentId}:{}),index:props.index,key:key.value,expectedReceipt:expected.value,expectedIssue:expectedIssue.value,issueNotes:notes.value,receivedCases:Number(cases.value),receivedLooseUnits:Number(loose.value),damagedCases:Number(damagedCases.value),damagedLooseUnits:Number(damagedLoose.value)};
+            const result=await $fetch<{request:RequestRecord}>(`/api/requests/${props.request.id}`,{method:'PUT',headers:{'x-demo-user':identity.value},body:receiptQuantities?{confirmShipmentReceipts:[selection]}:{confirmShipmentReceipt:{...(props.shipmentId?{shipmentId:props.shipmentId}:{}),index:props.index,key:key.value,expectedReceipt:expected.value,expectedIssue:expectedIssue.value,damaged:damage.value,issueNotes:notes.value}}});
             record=result.request;evidenceRetry.value=record;emit('updated',record);
         }
         while(files.value.length){
-            const body=new FormData();body.append('file',files.value[0]!);body.append('index',String(props.index));body.append('expectedIssue',shipmentIssueKey(record.shipments![props.index]!));
+            const body=new FormData();body.append('file',files.value[0]!);if(props.shipmentId)body.append('shipmentId',props.shipmentId);body.append('index',String(props.index));body.append('expectedIssue',shipmentIssueKey(record.shipments![props.index]!));
             const result=await $fetch<{request:RequestRecord}>(`/api/requests/${record.id}/evidence`,{method:'POST',headers:{'x-demo-user':identity.value},body});
             record=result.request;evidenceRetry.value=record;files.value.shift();emit('updated',record);
         }

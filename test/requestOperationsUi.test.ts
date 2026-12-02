@@ -107,13 +107,43 @@ describe('request operations UI', () => {
         expect(drawer).toContain('request.shipping.addressLine1');
         expect(drawer).toContain('rep?.email');
     });
-    it('provides a dedicated Issuance save action that does not require Next Steps', () => {
-        const issuance = drawer.slice(drawer.indexOf('<div :id="`issuance-'), drawer.indexOf('<RequestAuthorizationFields'));
-        expect(issuance).toContain('Save Issuance');
-        expect(issuance).toContain('@click="saveStaffFields(false)"');
-        expect(issuance).toContain(':disabled="saving"');
+    it('saves unsaved Issuance when planning a distributor order', () => {
+        const saveOrder = drawer.slice(drawer.indexOf('async function saveDistributorOrder('), drawer.indexOf('async function save('));
+        expect(saveOrder).toMatch(/await saveStaffFields\(false\)[\s\S]*?staffShipmentRows\(request\)/);
+        expect(drawer).not.toContain('Save Issuance</button>');
+        expect(distributorOrder).toContain('Save Planned Order also saves Issuance.');
+        expect(distributorOrder).not.toContain('props.issuanceSaved && !props.busy');
+        expect(distributorOrder).not.toContain('Save Issuance before saving a distributor order plan.');
     });
 
+
+    it('lets staff offer a documentation extension and shows agencies the inbox action', () => {
+        const inbox = readFileSync(new URL('../app/components/NotificationInbox.vue', import.meta.url), 'utf8');
+        expect(drawer).toContain('documentationExtensionOffer');
+        expect(drawer).toContain('Eligibility starts');
+        expect(drawer).toContain('Eligibility ends');
+        expect(drawer).toContain('Update Eligibility Window');
+        expect(drawer).toContain('Offer Extension');
+        expect(inbox).toContain("n.kind==='documentation-extension-offer'");
+        expect(inbox).toContain('Request Extension');
+        expect(readFileSync(new URL('../app/pages/requests/extensions/[id].vue', import.meta.url), 'utf8')).toContain('Benefits Start Date');
+    });
+
+    it('shows flagged extension offers in the request list and provides an offer filter',()=>{
+        const requestList=readFileSync(new URL('../app/components/RequestList.vue',import.meta.url),'utf8');
+        expect(requestList).toContain('documentationExtensionFeatureFlags');
+        expect(requestList).toContain('v-if="documentationExtensionFeatures.medicalDocumentationExtensions && request.documentationExtensionOffer?.enabled"');
+        expect(requestList).toContain('v-if="documentationExtensionFeatures.medicalDocumentationExtensions" value="extension-offer"');
+        expect(requestList).toContain('Extension offered');
+    });
+
+    it('does not render requests from a response for a different selected identity',()=>{
+        const requestsPage=readFileSync(new URL('../app/pages/requests/index.vue',import.meta.url),'utf8');
+        expect(requestsPage).toContain('requestUserMatchesIdentity(currentUser.value,identity.value)');
+        expect(requestsPage).toContain('v-if="requestViewReady"');
+        expect(requestsPage).toContain('v-else-if="!requestViewReady"');
+        expect(requestsPage).toContain('<RequestList v-else');
+    });
 
     it('lets CDPH/WIC update both participant name parts from the Participant editor', () => {
         expect(medical).toContain('Participant First Name<input v-model="draft.participantFirstName"');
@@ -147,6 +177,9 @@ describe('request operations UI', () => {
         const preview=readFileSync(new URL('../app/components/RequestDocumentPreview.vue', import.meta.url),'utf8');
         expect(preview).toMatch(/'x-demo-user':\s*identity.value/);
         expect(preview).toContain('URL.revokeObjectURL');
+        expect(preview).toContain('Open in new tab');
+        expect(preview).toContain('target="_blank"');
+        expect(preview).toContain('rel="noopener"');
         expect(medical.indexOf('<h3>Participant</h3>')).toBeLessThan(medical.indexOf('>Prescription</h3>'));
         expect(medical.indexOf('>Prescription</h3>')).toBeLessThan(medical.indexOf('<h3>WIC Food Restrictions</h3>'));
         expect(medical.indexOf('<h3>WIC Food Restrictions</h3>')).toBeLessThan(medical.indexOf('<h3>Health Care Provider</h3>'));
@@ -272,13 +305,13 @@ describe('request operations UI', () => {
         expect(drawer).toContain('@clear-order="clearDistributorOrder"');
         expect(drawer).toContain('Are you sure you want to clear this planned distributor order?');
     });
-    it('explains whether a planned order needs a saved formula or a selected distributor', () => {
+    it('saves the Issuance before writing a distributor plan and reports either failure', () => {
         const saveOrder = drawer.slice(drawer.indexOf('async function saveDistributorOrder('), drawer.indexOf('async function save('));
-        expect(saveOrder).toContain('Save the formula in Issuance before planning this order.');
+        expect(saveOrder).toMatch(/await saveStaffFields\(false\)[\s\S]*?if \(error\.value\)[\s\S]*?return;[\s\S]*?staffShipmentRows\(request\)/);
+        expect(saveOrder).toContain('Select a formula in Issuance before planning this order.');
         expect(saveOrder).toContain('Select a distributor before planning this order.');
-        expect(saveOrder).not.toContain('Save the formula in Issuance and select a distributor before planning the order.');
+        expect(saveOrder).toContain('Review Issuance and try again.');
     });
-
 
     it('blocks new distributor orders when no additional order is needed while keeping planned orders clearable', () => {
         expect(distributorOrder).toContain('<template v-if="plan.cases !== 0">');

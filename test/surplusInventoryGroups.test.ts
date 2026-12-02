@@ -33,6 +33,7 @@ describe('surplus inventory display groups',()=>{
 it('renders count attestation details from inventory history as readable text',()=>{
  expect(surplusMovementReason(JSON.stringify({reason:'Opening count',staff:'Agency Staff',date:'2026-11-16'}))).toBe('Opening count · Counted by Agency Staff · Count date 11-16-2026');
  expect(surplusMovementReason(JSON.stringify({reason:'Donation',staff:'Agency Staff',date:'2026-11-16'}))).toBe('Donation · Recorded by Agency Staff · Donation date 11-16-2026');
+ expect(surplusMovementReason(JSON.stringify({reason:'Donation',donatedTo:'Community Clinic',staff:'Agency Staff',date:'2026-11-16'}))).toBe('Donation · Donated to Community Clinic · Recorded by Agency Staff · Donation date 11-16-2026');
  expect(surplusMovementReason(JSON.stringify({reason:'Destruction',staff:'Agency Staff',date:'2026-11-16'}))).toBe('Destruction · Recorded by Agency Staff · Destruction date 11-16-2026');
  expect(surplusMovementReason(JSON.stringify({reason:'Correction',note:'Count was transcribed incorrectly',staff:'Correcting Staff',date:'2026-11-16'}))).toBe('Correction: Count was transcribed incorrectly · Corrected by Correcting Staff · Correction date 2026-11-16');
  expect(surplusMovementReason('legacy movement')).toBe('legacy movement');

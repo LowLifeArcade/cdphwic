@@ -8,3 +8,8 @@ export const reportFeatureDefaults = { mckessonReport: false };
 export function reportFeatureFlags(config: Record<string, unknown>) {
     return { mckessonReport: enabled(config.mckessonReport) };
 }
+
+export const documentationExtensionFeatureDefaults = { medicalDocumentationExtensions: false };
+export function documentationExtensionFeatureFlags(config: Record<string, unknown>) {
+    return { medicalDocumentationExtensions: enabled(config.medicalDocumentationExtensions) };
+}

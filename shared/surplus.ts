@@ -34,6 +34,7 @@ export interface SurplusCommand {
     destinationAgencyId?: number;
     transferId?: string;
     requestRef?: string;
+    donatedTo?: string;
     reason?: string;
     expectedVersion?: number;
     reportId?: string;
