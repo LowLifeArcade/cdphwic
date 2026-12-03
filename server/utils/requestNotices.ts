@@ -1,6 +1,6 @@
 import {unitLabel} from '../../shared/quantityLabels';
 import {formatDisplayDate} from '../../shared/requestPresentation';
-import type {SessionUser,RequestRecord} from '../../shared/domain';
+import type {SessionUser,RequestRecord,ShipmentIssueEvent} from '../../shared/domain';
 import {isReviewer,canSeeAgency,localDate} from '../../shared/surplus';
 import {resolveShipmentFormula,shipmentFormulaLabel,shipmentFormulaKey} from '../../shared/shipmentFormulas';
 import {requestFormulas} from '../../shared/requestPresentation';
@@ -11,6 +11,16 @@ import {requestShipments} from '../../shared/requestShipments';
 import {shipmentDispatched} from '../../shared/shipmentReceipts';
 import {normalizeMoreInfoSenders} from './moreInfoPresentation';
 import {documentationExtensionOfferAvailable,documentationExtensionOfferState} from '../../shared/documentationExtensions';
+type ShipmentIssue=NonNullable<NonNullable<RequestRecord['shipments']>[number]['issue']>;
+function shipmentIssueEventDetails(issue:ShipmentIssue,event:ShipmentIssueEvent):string|undefined{
+ if(event.details?.trim())return event.details.trim();
+ if(event.action==='respond')return issue.responses?.find(response=>response.createdAt===event.createdAt)?.notes.trim()||undefined;
+ const matchesCurrentIssueAction=(event.action==='report'&&issue.reportedAt===event.createdAt)
+  ||(event.action==='update'&&issue.updatedAt===event.createdAt)
+  ||((event.action==='resolve'||event.action==='resolve-received')&&issue.resolvedAt===event.createdAt)
+  ||(event.action==='reopen'&&issue.reopenedAt===event.createdAt);
+ return matchesCurrentIssueAction?issue.notes.trim()||undefined:undefined;
+}
 function anticipatedEta(savedAt:string){const savedDate=new Date(savedAt);if(!Number.isFinite(savedDate.getTime()))return undefined;const date=new Date(`${localDate(savedDate)}T00:00:00.000Z`);date.setUTCDate(date.getUTCDate()+21);return date.toISOString().slice(0,10);}
 export async function requestNotices(db:D1Database,user:SessionUser,medicalDocumentationExtensions=false){
  const reviewer=isReviewer(user);
@@ -33,7 +43,7 @@ export async function requestNotices(db:D1Database,user:SessionUser,medicalDocum
     const id=`shipment-issue:${request.id}:${event.id}`;
     const issueType=event.issueType[0]!.toUpperCase()+event.issueType.slice(1);
     const summary=`Shipment ${shipmentIndex+1}: ${issueType} issue ${actionText[event.action]}.`;
-    const detail=event.details?.trim();
+    const detail=shipmentIssueEventDetails(issue,event);
     notices.push({id,kind:'shipment-issue',title:'Shipment Issue Update',request_id:request.id,participant_name:request.participantName,submission_date:request.submissionDate,formula_label:formula?shipmentFormulaLabel(formula):formulaLabel,...(shipment.shipmentId?{shipment_id:shipment.shipmentId}:{}),shipment_index:shipmentIndex,action:event.action,issue_type:event.issueType,notes:detail?`${summary} ${event.action==='respond'?'Response':'Details'}: ${detail}`:summary,is_read:seen.has(id)?1:0});
    }
   }

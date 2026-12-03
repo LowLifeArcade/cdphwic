@@ -23,5 +23,6 @@ it('archives a shipment issue notice on read and returns it in history with its 
  expect(history.notifications).toHaveLength(1);
  expect(history.notifications[0]).toMatchObject({id:noticeId,kind:'shipment-issue',requestId:request.id});
  expect(history.notifications[0]!.title).toContain('Shipment Issue Update');
+ expect(history.notifications[0]!.message).toContain('Details: Crushed case');
  expect((await db.prepare('SELECT notice_id FROM surplus_notice_reads WHERE user_id=?').bind(user.id).all()).results).toEqual([{notice_id:noticeId}]);
 });
