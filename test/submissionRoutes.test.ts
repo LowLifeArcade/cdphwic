@@ -307,6 +307,23 @@ it('publishes an ETA by shipment ID through the request update route',async()=>{
   expect(saved.status).toBe('in_progress');
  }finally{vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:true,shipmentCaseReconciliation:true,shipmentPotentialOverDelivery:true}}));}
 });
+it('publishes an ETA for a replacement shipment by its stable shipment ID',async()=>{
+ const event=await fixture();event.identity='internal';
+ await saveIssuance(event);
+ const {updateSubmittedRequest,updateSubmittedShipmentIssue,updateSubmittedShipmentCases}=await import('../server/utils/submittedRequests');
+ const {shipmentReceiptKey}=await import('../shared/shipmentReceipts');
+ const {shipmentIssueKey}=await import('../shared/shipmentIssues');
+ const {shipmentCaseKey}=await import('../shared/shipmentCaseTracking');
+ let before=(await submittedRequest(event.db,1000998,getDemoUser('internal')))!;
+ before=await updateSubmittedRequest(event.db,before,{shipments:[{eta:'2026-11-01',casesShipped:1,unitsPerCase:6,carrier:'ups',trackingNumbers:['ORIGINAL']}]},false,0,200);
+ before=await updateSubmittedShipmentIssue(event.db,before,{index:0,key:shipmentReceiptKey(before.shipments![0]!),expectedIssue:shipmentIssueKey(before.shipments![0]!),action:'report',type:'damaged',notes:'Damaged original'},200,'reviewer');
+ before=await updateSubmittedShipmentCases(event.db,before,{index:0,key:shipmentReceiptKey(before.shipments![0]!),expectedCases:shipmentCaseKey(before.shipments![0]!),expectedReplacements:0,action:'replacement'},200);
+ const {staffShipmentRows}=await import('../shared/shipmentPublishing');
+ const draftRows=staffShipmentRows(before);const replacement=draftRows[1]!;
+ event.body={revision:before.revision??0,shipmentDrafts:draftRows.map((row,index)=>index===1?{...row,eta:'2026-11-10',casesShipped:1,unitsPerCase:6,carrier:'fedex',trackingNumbers:['REPLACEMENT']}:row),sendEtaShipmentId:replacement.shipmentId};
+ const published=await put(event as never);
+ expect(published.request.shipments?.find(row=>row.shipmentId===replacement.shipmentId)).toMatchObject({eta:'2026-11-10',trackingNumbers:['REPLACEMENT'],etaSentAt:expect.any(String),replacementFor:0});
+});
 async function saveIssuance(event:Awaited<ReturnType<typeof fixture>>){
  const {updateSubmittedRequest}=await import('../server/utils/submittedRequests');
  const previous=(await submittedRequest(event.db,1000998,getDemoUser('internal')))!;

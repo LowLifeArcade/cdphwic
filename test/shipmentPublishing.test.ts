@@ -108,6 +108,19 @@ it('inserts a replacement before unrelated private drafts and keeps it editable'
  expect(saved.shipmentDrafts).toHaveLength(extra?3:2);
  }
 });
+it('preserves issue and replacement history when shipment drafts are reordered around a new placeholder',async()=>{
+ const {db}=surplusDb();
+ const formula={productName:'Example Formula',productForm:'powder' as const};
+ const issue={type:'damaged' as const,notes:'One damaged case',reportedAt:'2026-12-01T10:00:00Z',reportedBy:200};
+ const original={shipmentId:'original',shipmentFormula:formula,eta:'2026-12-09',etaSentAt:'2026-12-03T01:00:00Z',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['ORIGINAL'],issue};
+ const second={shipmentId:'second',shipmentFormula:formula,eta:'2026-12-15',etaSentAt:'2026-12-03T01:01:00Z',casesShipped:1,unitsPerCase:6,carrier:'fedex' as const,trackingNumbers:['SECOND']};
+ const replacement={shipmentId:'replacement',shipmentFormula:formula,eta:'',casesShipped:0,unitsPerCase:6,carrier:'fedex' as const,trackingNumbers:[],replacementFor:0};
+ const placeholder={shipmentId:'placeholder',eta:'',casesShipped:0,unitsPerCase:6,carrier:'fedex' as const,trackingNumbers:[]};
+ const request=await ensureSubmittedRequest(db,{id:9979,submissionId:'reordered-replacement-drafts',agencyId:10,agencyMemberId:100,participantName:'Example',...formula,requestedFormulas:[{...formula,ouncesPrescribed:24}],formulaAuthorizations:[{...formula,approvedCases:2,unitsPerCase:6,benefitIssuances:[{month:'2026-12',quantity:12}]}],status:'damaged',shipments:[original,second,replacement],shipmentDrafts:[placeholder,original,replacement,second]});
+ const saved=await updateSubmittedRequest(db,request,{shipmentDrafts:request.shipmentDrafts});
+ expect(saved.shipments).toEqual([original,second,replacement]);
+ expect(saved.shipmentDrafts).toEqual([placeholder,original,replacement,second]);
+});
 it('moves sent ETAs to Shipped and completes only after every shipment is fully received',async()=>{
  const {updateSubmittedShipmentReceipt}=await import('../server/utils/submittedRequests');
  const {shipmentReceiptKey}=await import('../shared/shipmentReceipts');
