@@ -26,6 +26,11 @@ describe('request operations UI', () => {
         expect(moreInfoDocuments).toContain('/complete-file.pdf');
         expect(moreInfoDocuments).toContain('/more-info-attachments/${file.id}');
     });
+    it('labels the request document menu Documentation and closes it on outside click',()=>{
+        expect(moreInfoDocuments).toContain('<strong>Documentation</strong>');
+        expect(moreInfoDocuments).toContain('document.addEventListener(\'click\',closeOnOutsideClick)');
+        expect(moreInfoDocuments).toContain('removeEventListener(\'click\',closeOnOutsideClick)');
+    });
     it('renders only shipment rows that contain shipment details',()=>{
         expect(drawer).toContain('v-for="{shipment,index,displayIndex,publishedIndex,publishedShipment} in displayedShipmentRows"');
         expect(drawer).toContain('displayedShipmentRows.length>1">Shipment {{displayIndex+1}}');

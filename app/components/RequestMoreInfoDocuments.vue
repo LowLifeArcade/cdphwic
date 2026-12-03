@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import type {RequestRecord} from '~/../shared/domain';
-import {allActiveShipmentsReceived} from '~/../shared/shipmentReceipts';
 import {canGenerateAuthorizationForm} from '~/../shared/requestOperations';
 const props=defineProps<{request:RequestRecord}>();
 const identity=useState<'admin'|'agency'|'internal'>('demo-identity',()=> 'admin');
 const open=ref(false),busy=ref(false),error=ref('');
+const menuRoot=ref<HTMLElement>();
 const attachments=computed(()=>props.request.moreInfoRequests?.filter(note=>!note.deletedAt).flatMap(note=>(note.responses??[]).flatMap(response=>(response.attachments??[]).map(file=>({file,sender:response.respondedAs==='reviewer'?'CDPH/WIC':'Local Agency'}))))??[]);
 const authorizationAvailable=computed(()=>canGenerateAuthorizationForm(props.request));
-const authorizationIncluded=computed(()=>authorizationAvailable.value&&allActiveShipmentsReceived(props.request));
+const authorizationIncluded=authorizationAvailable;
 const visible=computed(()=>!!props.request.prescriptionAttachment||attachments.value.length>0||authorizationIncluded.value);
+function closeOnOutsideClick(event:MouseEvent){if(open.value&&!menuRoot.value?.contains(event.target as Node))open.value=false;}
+function closeOnEscape(event:KeyboardEvent){if(event.key==='Escape')open.value=false;}
+onMounted(()=>{document.addEventListener('click',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);});
+onBeforeUnmount(()=>{document.removeEventListener('click',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);});
 async function download(url:string,fileName:string){
  busy.value=true;error.value='';
  try{
@@ -21,15 +25,14 @@ function downloadFile(file:{id:string;fileName:string}){return download(`/api/re
 function downloadComplete(){return download(`/api/requests/${props.request.id}/complete-file.pdf`,`complete-request-${props.request.id}.pdf`);}
 </script>
 <template>
- <div v-if="visible" class="request-more-info-documents">
-  <button type="button" class="attachment-toggle" title="View request documents" :aria-expanded="open" :aria-controls="`request-documents-${request.id}`" @click="open=!open"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg><span>Docs</span></button>
+  <div v-if="visible" ref="menuRoot" class="request-more-info-documents">
+  <button type="button" class="attachment-toggle" title="View documentation" :aria-expanded="open" :aria-controls="`request-documents-${request.id}`" @click="open=!open"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg><span>Docs</span></button>
   <div v-if="open" :id="`request-documents-${request.id}`" class="request-document-menu">
-   <strong>Request Documents</strong>
+   <strong>Documentation</strong>
    <button type="button" :disabled="busy" @click="downloadComplete">{{busy?'Preparing…':'Download Complete File (PDF)'}}</button>
    <button v-if="request.prescriptionAttachment" type="button" :disabled="busy" @click="download(`/api/requests/${request.id}/prescription`,request.prescriptionAttachment.fileName)">Rx · {{request.prescriptionAttachment.fileName}}</button>
    <button v-for="({file,sender},index) in attachments" :key="file.id" type="button" :disabled="busy" @click="downloadFile(file)">{{sender}} · {{file.fileName}}</button>
-   <small v-if="authorizationAvailable&&!authorizationIncluded">Authorization form will be included after all orders and transfers are verified received.</small>
-   <small v-else-if="authorizationIncluded">Authorization form is included in the complete PDF.</small>
+   <small v-if="authorizationIncluded">Authorization form is included in the complete PDF.</small>
    <p v-if="error" role="alert">{{error}}</p>
   </div>
  </div>

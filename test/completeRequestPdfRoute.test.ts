@@ -17,7 +17,7 @@ async function fixture(received:boolean){
  const request=await ensureSubmittedRequest(db,{id:9972,submissionId:`complete-file-${received}`,agencyId:10,agencyMemberId:100,participantName:'Synthetic',productName:'Fortini',productForm:'ready-to-feed',approved:true,status:'complete',dateOrdered:'2026-10-30',prescriptionAttachment:{storageKey:'rx-key',fileName:'rx.pdf',contentType:'application/pdf',size:100},shipments:[{eta:'2026-11-01',casesShipped:1,unitsPerCase:6,carrier:'ups',trackingNumbers:['A'],...receipt}],moreInfoRequests:[{id:'note',notes:'Please upload form',requestedAt:'2026-10-01',requestedBy:3,responses:[{id:'reply',notes:'See attached',respondedAt:'2026-10-02',respondedBy:2,respondedAs:'agency',attachments:[{id:'file',storageKey:'upload-key',fileName:'form.pdf',contentType:'application/pdf',size:100,uploadedAt:'2026-10-02',uploadedBy:2}]}]}]});
  return {db,bucket,request,event:{identity:'agency',context:{cloudflare:{env:{CDPHWIC:db,PRESCRIPTIONS:bucket}}},responseHeaders:{}} as any};
 }
-it('includes Authorization only after all current order and transfer rows are verified received',async()=>{
+it('includes Authorization when available even while order or transfer receipts are pending',async()=>{
  const ready=await fixture(true);const result=await complete(ready.event);expect((await PDFDocument.load(result)).getPageCount()).toBeGreaterThan(2);expect(ready.event.responseHeaders['content-type']).toBe('application/pdf');
- const pending=await fixture(false);const pendingResult=await complete(pending.event);expect((await PDFDocument.load(pendingResult)).getPageCount()).toBe(2);
+ const pending=await fixture(false);const pendingResult=await complete(pending.event);expect((await PDFDocument.load(pendingResult)).getPageCount()).toBeGreaterThan(2);
 });

@@ -1,6 +1,5 @@
 import {canSeeAgency} from '../../../../shared/surplus';
 import {canGenerateAuthorizationForm} from '../../../../shared/requestOperations';
-import {allActiveShipmentsReceived} from '../../../../shared/shipmentReceipts';
 import {submittedRequest} from '../../../utils/submittedRequests';
 import {getSessionFromHeaders} from '../../../utils/session';
 import {mergeRequestDocumentsPdf,type RequestPdfSource} from '../../../utils/completeRequestPdf';
@@ -26,7 +25,7 @@ export default defineEventHandler(async event=>{
   const data=new Uint8Array(await object.arrayBuffer());
   sources.push({fileName:reference.fileName,contentType:reference.contentType,data});
  }
- if(canGenerateAuthorizationForm(request)&&allActiveShipmentsReceived(request)){
+if(canGenerateAuthorizationForm(request)){
   const agency=SEED_AGENCIES.find(item=>item.id===request.agencyId),rep=SEED_MEMBERS.find(item=>item.id===request.agencyMemberId);
   const products=env.CDPHWIC?await listProducts(env.CDPHWIC,{includeInactive:true}):SEED_PRODUCTS;
   sources.push({fileName:`authorization-form-${request.id}.pdf`,contentType:'application/pdf',data:await createAuthorizationFormPdf(request,agency,rep,'authorization',products)});
