@@ -100,7 +100,7 @@ export default defineEventHandler(async (event) => {
     if (updates.shipmentCases!==undefined) {
         if(!shipmentCaseActionEnabled(updates.shipmentCases?.action,shipmentFeatureFlags(useRuntimeConfig(event).public)))throw createError({statusCode:409,statusMessage:'Case reconciliation is currently disabled.'});
         if (['replacement','close-replaced'].includes(updates.shipmentCases?.action) && !isReviewer(user)) throw createError({statusCode:403,statusMessage:'Only CDPH/WIC or Admin can create replacements or close originals as replaced.'});
-        const request=await updateSubmittedShipmentCases(env.CDPHWIC,previous,updates.shipmentCases,user.id);
+        const request=await updateSubmittedShipmentCases(env.CDPHWIC,previous,updates.shipmentCases,user.id,user.memberType==='agency'?'agency':'reviewer');
         updateRequestRecord(id,request);
         return {request,demo:true};
     }
@@ -122,13 +122,13 @@ export default defineEventHandler(async (event) => {
     if(updates.confirmShipmentReceipt!==undefined){
         if(user.memberType!=='agency'&&user.role!=='admin')throw createError({statusCode:403});
         if(shipmentFeatureFlags(useRuntimeConfig(event).public).receiptQuantities)throw createError({statusCode:409,statusMessage:'Use quantity receipt confirmation.'});
-        const request=await updateSubmittedSimpleShipmentReceipt(env.CDPHWIC,previous,updates.confirmShipmentReceipt,user.id);updateRequestRecord(id,request);return {request};
+        const request=await updateSubmittedSimpleShipmentReceipt(env.CDPHWIC,previous,updates.confirmShipmentReceipt,user.id,user.memberType==='agency'?'agency':'reviewer');updateRequestRecord(id,request);return {request};
     }
     if (updates.confirmShipmentReceipts !== undefined) {
         if(!shipmentFeatureFlags(useRuntimeConfig(event).public).receiptQuantities)throw createError({statusCode:409,statusMessage:'Quantity tracking is currently disabled.'});
         if (user.memberType !== 'agency' && user.role !== 'admin') throw createError({statusCode:403,statusMessage:'Only Local Agency or Admin can confirm receipt.'});
         if (!Array.isArray(updates.confirmShipmentReceipts) || updates.confirmShipmentReceipts.some(row=>row?.receivedCases===undefined || typeof row?.expectedReceipt!=='string')) throw createError({statusCode:400,statusMessage:'Enter actual quantities received before confirming receipt.'});
-        const request=await updateSubmittedShipmentReceipt(env.CDPHWIC,previous,updates.confirmShipmentReceipts,user.id);
+        const request=await updateSubmittedShipmentReceipt(env.CDPHWIC,previous,updates.confirmShipmentReceipts,user.id,user.memberType==='agency'?'agency':'reviewer');
         updateRequestRecord(id,request);
         return {request,demo:true};
     }

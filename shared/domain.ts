@@ -20,6 +20,8 @@ export type RequestStatus =
 export type RequestScope = 'all' | 'mine';
 export type ProductCoverage = 'wic' | 'medical';
 export type ProductForm = 'powder' | 'concentrate' | 'ready-to-feed';
+export type ShipmentIssueEventAction = 'report'|'update'|'respond'|'resolve'|'resolve-received'|'reopen';
+export interface ShipmentIssueEvent {id:string;action:ShipmentIssueEventAction;actorSide:'agency'|'reviewer';issueType:'damaged'|'missing'|'incomplete';createdAt:string}
 
 export interface SessionUser {
     id: number;
@@ -155,7 +157,7 @@ export interface RequestRecord {
         dispositions?: Array<{kind:'returned'|'destroyed';cases:number;looseUnits?:number;units?:number;damagedUnits?:number;notes:string;recordedAt:string;recordedBy:number}>;
         receiptCountHistory?: Array<{cases:number;looseUnits?:number;units?:number;damagedUnits?:number;unitsPerCase?:number;notes:string;recordedAt:string;recordedBy:number}>;
         deletedIssues?: Array<{issue:NonNullable<NonNullable<RequestRecord['shipments']>[number]['issue']>;deletedAt:string;deletedBy:number}>;
-        issue?: {id?:string;labelsSent?:{date:string;reference:string;recordedAt:string;recordedBy:number};images?:DamageImage[];source?:'receipt-quantity'|'receipt-confirmation';type:'damaged'|'missing'|'incomplete';notes:string;reportedAt:string;reportedBy:number;resubmissionOpen?:boolean;resubmissionOpenedAt?:string;resubmissionOpenedBy?:number;resubmissionReadAt?:string;resubmissionReadBy?:number;resolvedAt?:string;resolvedBy?:number;updatedAt?:string;updatedBy?:number;reopenedAt?:string;reopenedBy?:number;responses?:Array<{notes:string;createdAt:string;createdBy:number;senderType?:'agency'|'reviewer'}>};
+        issue?: {id?:string;labelsSent?:{date:string;reference:string;recordedAt:string;recordedBy:number};images?:DamageImage[];source?:'receipt-quantity'|'receipt-confirmation';type:'damaged'|'missing'|'incomplete';notes:string;reportedAt:string;reportedBy:number;resubmissionOpen?:boolean;resubmissionOpenedAt?:string;resubmissionOpenedBy?:number;resubmissionReadAt?:string;resubmissionReadBy?:number;resolvedAt?:string;resolvedBy?:number;updatedAt?:string;updatedBy?:number;reopenedAt?:string;reopenedBy?:number;responses?:Array<{notes:string;createdAt:string;createdBy:number;senderType?:'agency'|'reviewer'}>;events?:ShipmentIssueEvent[]};
         carrier: 'fedex' | 'dhl' | 'ups' | 'agency' | 'gso';
         trackingNumbers: string[];
     }>;

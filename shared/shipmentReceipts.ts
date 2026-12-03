@@ -2,6 +2,7 @@ import {shipmentFormulaKey} from './shipmentFormulas';
 import {shipmentQuantities,inputShipmentUnits,receiptQuantityKey,validUnitSize} from './shipmentQuantities';
 import type {RequestRecord} from './domain';
 import {requestShipments,resolveShipmentCommandIndex,type RequestShipment} from './requestShipments';
+import {appendShipmentIssueEvent} from './shipmentIssueEvents';
 export interface ShipmentReceiptSelection {shipmentId?:string;index?:number; key:string;catalogUnitsPerCase?:number;receivedCases?:number;receivedLooseUnits?:number;damagedCases?:number;damagedLooseUnits?:number;expectedReceipt?:string;expectedIssue?:string;issueNotes?:string}
 export function shipmentReceiptKey(row:RequestShipment):string {
     return JSON.stringify([row.eta,row.carrier,row.casesShipped,row.trackingNumbers,row.etaSentAt ?? '',row.supplier ?? '',row.unitsPerCase ?? null,row.looseUnitsShipped??0,shipmentFormulaKey(row.shipmentFormula)]);
@@ -28,7 +29,7 @@ export function shipmentDispatched(request:Partial<RequestRecord>,row:RequestShi
 export function canConfirmShipment(request:Partial<RequestRecord>,row:RequestShipment):boolean {
     return !shipmentReceived(request,row) && shipmentDispatched(request,row);
 }
-export function confirmShipmentReceipts(request:RequestRecord,selections:ShipmentReceiptSelection[],actorId:number,now=new Date().toISOString()):Partial<RequestRecord> {
+export function confirmShipmentReceipts(request:RequestRecord,selections:ShipmentReceiptSelection[],actorId:number,now=new Date().toISOString(),actorSide:'agency'|'reviewer'='reviewer',recordIssueEvents=true):Partial<RequestRecord> {
     const fail=(message:string):never=>{throw Object.assign(new Error(message),{statusCode:409,statusMessage:message});};
     if (!Array.isArray(selections) || !selections.length) fail('Select at least one shipment to confirm.');
     const rows=requestShipments(request).map(row=>({...row,dispatched:shipmentDispatched(request,row)}));
@@ -55,12 +56,21 @@ export function confirmShipmentReceipts(request:RequestRecord,selections:Shipmen
         let next={...row,receivedAt:row.receivedAt ?? now,receiptConfirmed:true,receiptMode:'quantity',receivedBy:actorId,receivedCases:units/size,...(validUnitSize(row.unitsPerCase)?{receivedUnits:units,damagedUnits:damaged}:{}),receiptCountHistory:[...(row.receiptCountHistory ?? []),{cases:selection.receivedCases!,...(validUnitSize(row.unitsPerCase)?{looseUnits:selection.receivedLooseUnits ?? 0,units,damagedUnits:damaged,unitsPerCase:size}:{}),notes:selection.issueNotes?.trim() || 'Receipt quantity confirmed',recordedAt:now,recordedBy:actorId}]} as RequestShipment;
         const quantities=shipmentQuantities({...request,shipments:rows},next);
         const managed=next.issue?.source==='receipt-quantity' || selection.issueNotes!==undefined;
+        let issueAction:import('./domain').ShipmentIssueEventAction|undefined;
         if (quantities.missingUnits>0 || quantities.damagedHeldUnits>0) {
             if (!next.issue || next.issue.resolvedAt || managed) {
+                const wasResolved=!!next.issue?.resolvedAt;
+                issueAction=wasResolved?'reopen':next.issue?'update':'report';
                 const {resolvedAt,resolvedBy,...prior}=next.issue ?? {};
                 next={...next,issue:{...prior,id:prior.id??crypto.randomUUID(),source:'receipt-quantity',type:quantities.damagedHeldUnits?'damaged':'incomplete',notes:selection.issueNotes!==undefined?selection.issueNotes.trim():prior.notes || 'Quantity discrepancy reported at receipt.',reportedAt:prior.reportedAt ?? now,reportedBy:prior.reportedBy ?? actorId,...(prior.id?{updatedAt:now,updatedBy:actorId}:{}),...(resolvedAt?{reopenedAt:now,reopenedBy:actorId}:{})}};
             }
-        } else if (next.issue && managed) next={...next,issue:{...next.issue,...(selection.issueNotes!==undefined?{notes:selection.issueNotes.trim(),updatedAt:now,updatedBy:actorId}:{}),resolvedAt:next.issue.resolvedAt??now,resolvedBy:next.issue.resolvedBy??actorId}};
+        } else if (next.issue && managed) {
+            const wasActive=!next.issue.resolvedAt;
+            const notesChanged=selection.issueNotes!==undefined&&selection.issueNotes.trim()!==next.issue.notes;
+            if(wasActive)issueAction='resolve';else if(notesChanged)issueAction='update';
+            next={...next,issue:{...next.issue,...(selection.issueNotes!==undefined?{notes:selection.issueNotes.trim(),updatedAt:now,updatedBy:actorId}:{}),resolvedAt:next.issue.resolvedAt??now,resolvedBy:next.issue.resolvedBy??actorId}};
+        }
+        if(recordIssueEvents&&issueAction&&next.issue)next={...next,issue:appendShipmentIssueEvent(next.issue,issueAction,actorSide,now)};
         return next;
     });
     const allReceived=shipments.every(row=>shipmentFinished(request,row));

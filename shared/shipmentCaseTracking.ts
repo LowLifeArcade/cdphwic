@@ -3,6 +3,7 @@ import type {RequestRecord} from './domain';
 import {blankShipment,requestShipments,resolveShipmentCommandIndex,type RequestShipment} from './requestShipments';
 import {shipmentDispatched,shipmentReceived,shipmentReceiptKey,shipmentFinished,confirmShipmentReceipts} from './shipmentReceipts';
 import {shipmentIssueSummary} from './shipmentIssues';
+import {appendShipmentIssueEvent} from './shipmentIssueEvents';
 export interface ShipmentCaseCommand {shipmentId?:string;index?:number;key:string;expectedCases:string;expectedReplacements?:number;action:'replacement'|'received-count'|'returned'|'destroyed'|'close-replaced';cases?:number;looseUnits?:number;fromDamaged?:boolean;notes?:string}
 export function shipmentReceivedCases(request:Partial<RequestRecord>,row:RequestShipment):number {const q=shipmentQuantities(request,row);return q.receivedUnits/q.size;}
 export function shipmentDisposedCases(row:RequestShipment):number {const q=shipmentQuantities({},row);return q.disposedUnits/q.size;}
@@ -31,7 +32,7 @@ export function shipmentListSummary(request:Partial<RequestRecord>,today:string)
     const total=Math.max(rows.length,request.anticipatedShipmentCount??0);
     return {total,received,replaced,awaiting:Math.max(pending.length,total-received-replaced),nextEta,overdue:!!nextEta && nextEta<today};
 }
-export function applyShipmentCaseCommand(request:RequestRecord,command:ShipmentCaseCommand,actorId:number,now=new Date().toISOString()):Partial<RequestRecord> {
+export function applyShipmentCaseCommand(request:RequestRecord,command:ShipmentCaseCommand,actorId:number,now=new Date().toISOString(),actorSide:'agency'|'reviewer'='reviewer'):Partial<RequestRecord> {
     const fail=(message:string):never=>{throw Object.assign(new Error(message),{statusCode:409,statusMessage:message});};
     const rows=requestShipments(request);
     const index=resolveShipmentCommandIndex(rows,command??{});
@@ -48,7 +49,7 @@ export function applyShipmentCaseCommand(request:RequestRecord,command:ShipmentC
         if (shipmentReceived(request,row) || row.replacedAt) fail('Only an unreceived original shipment can be closed as replaced.');
         if (!rows.some(r=>r.replacementFor===index && (r.replacedAt || (shipmentReceived(request,r) && shipmentQuantities(request,r).usableUnits>0)))) fail('Receive a linked replacement before closing the original.');
         if (typeof command.notes!=='string' || !command.notes.trim() || command.notes.length>4000) fail('Document why the original shipment is being closed as replaced.');
-        shipments=rows.map((r,rowIndex)=>rowIndex===index?{...r,dispatched:shipmentDispatched(request,r),replacedAt:now,replacedBy:actorId,replacementClosureNote:command.notes!.trim(),...(r.issue && !r.issue.resolvedAt?{issue:{...r.issue,resolvedAt:now,resolvedBy:actorId}}:{})}:r);
+        shipments=rows.map((r,rowIndex)=>rowIndex===index?{...r,dispatched:shipmentDispatched(request,r),replacedAt:now,replacedBy:actorId,replacementClosureNote:command.notes!.trim(),...(r.issue && !r.issue.resolvedAt?{issue:{...appendShipmentIssueEvent(r.issue,'resolve',actorSide,now),resolvedAt:now,resolvedBy:actorId}}:{})}:r);
         return {shipments,...(originalCaseApproval(request)!==undefined?{originalApprovedCases:originalCaseApproval(request)}:{}),...shipmentIssueSummary({...request,shipments,receivedStatus:'shipped'},shipments)};
     } else {
         if (!shipmentDispatched(request,row)) fail('Record cases only for a shipped delivery.');
@@ -57,7 +58,7 @@ export function applyShipmentCaseCommand(request:RequestRecord,command:ShipmentC
         const quantity=shipmentQuantities(request,row);
         if (command.action==='received-count') {
             const damage=row.damagedUnits ?? 0;const size=shipmentUnitSize(row);
-            const update=confirmShipmentReceipts(request,[{shipmentId:row.shipmentId,index,key:command.key,expectedReceipt:command.expectedCases,receivedCases:command.cases,receivedLooseUnits:command.looseUnits ?? 0,damagedCases:Math.floor(damage/size),damagedLooseUnits:damage%size}],actorId,now);
+            const update=confirmShipmentReceipts(request,[{shipmentId:row.shipmentId,index,key:command.key,expectedReceipt:command.expectedCases,receivedCases:command.cases,receivedLooseUnits:command.looseUnits ?? 0,damagedCases:Math.floor(damage/size),damagedLooseUnits:damage%size}],actorId,now,actorSide);
             const last=update.shipments![index]!.receiptCountHistory!.at(-1)!;last.notes=command.notes!.trim();
             return {...update,...(originalCaseApproval(request)!==undefined?{originalApprovedCases:originalCaseApproval(request)}:{})};
         } else if (command.action==='returned' || command.action==='destroyed') {

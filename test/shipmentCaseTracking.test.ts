@@ -30,6 +30,12 @@ it('records partial/over deliveries accurately and rejects stale corrections or 
  const returned={...recorded,...applyShipmentCaseCommand(recorded,{...command(recorded),action:'returned',cases:3,notes:'Return R-1'},100)};
  expect(()=>applyShipmentCaseCommand(returned,{...command(returned),action:'received-count',cases:2,notes:'Invalid correction'},100)).toThrow();
 });
+it('records agency or reviewer case-count changes as shipment issue updates',()=>{
+ const r=fixture();
+ r.shipments![0]!.issue={id:'issue-1',source:'receipt-quantity',type:'missing',notes:'Short delivery',reportedAt:'2026-11-01T10:00:00Z',reportedBy:100,events:[{id:'event-1',action:'report',actorSide:'agency',issueType:'missing',createdAt:'2026-11-01T10:00:00Z'}]};
+ const updated={...r,...applyShipmentCaseCommand(r,{...command(r),action:'received-count',cases:8,notes:'Corrected receiving count'},200,'2026-11-02T10:00:00Z','reviewer')};
+ expect(updated.shipments![0]!.issue!.events!.map(event=>[event.action,event.actorSide])).toEqual([['report','agency'],['update','reviewer']]);
+});
 it('summarizes shipments with earliest unreceived dispatched ETA and flags overdue delivery',()=>{
  const r=fixture();delete r.shipments![0]!.issue;r.shipments![0]!.receivedAt='2026-11-01T10:00:00Z';r.receivedStatus='shipped';
  r.shipments!.push({eta:'2026-11-03',casesShipped:2,carrier:'ups',trackingNumbers:['B'],etaSentAt:'2026-10-29T00:00:00Z'},{eta:'2026-11-02',casesShipped:2,carrier:'fedex',trackingNumbers:['C'],etaSentAt:'2026-10-29T00:00:00Z'});
@@ -46,6 +52,7 @@ it('closes a missing original as replaced without a false receipt and flags a la
  const r=fixture();const withReplacement={...r,...applyShipmentCaseCommand(r,{...command(r),action:'replacement'},200)};
  withReplacement.shipments![1]={...withReplacement.shipments![1]!,eta:'2026-11-03',casesShipped:10,trackingNumbers:['R'],etaSentAt:'2026-11-02T00:00:00Z',receivedCases:10,receivedAt:'2026-11-03T00:00:00Z'};
  const closed={...withReplacement,...applyShipmentCaseCommand(withReplacement,{...command(withReplacement),action:'close-replaced',notes:'Replacement delivered; carrier confirmed original lost.'},200)};
+ expect(closed.shipments![0]!.issue!.events?.at(-1)).toMatchObject({action:'resolve',actorSide:'reviewer',issueType:'missing',createdAt:expect.any(String)});
  expect(closed.status).toBe('complete');expect(closed.shipments![0]!.receivedAt).toBeUndefined();
  expect(shipmentListSummary(closed,'2026-11-04')).toMatchObject({received:1,replaced:1,awaiting:0,nextEta:''});
  expect(caseBalance(closed)).toMatchObject({retained:10,excess:0,projectedExcess:0});

@@ -1,6 +1,7 @@
 import {receiptQuantityKey} from '../shared/shipmentQuantities';
 import {expect,it} from 'vitest';
 import {confirmShipmentReceipts,shipmentReceiptKey,shipmentReceived,canConfirmShipment,allActiveShipmentsReceived} from '../shared/shipmentReceipts';
+import {confirmSimpleShipmentReceipt} from '../shared/simpleShipmentReceipts';
 import {filterAndSortRequests,deliveryCategory} from '../shared/requestListFilters';
 import type {RequestRecord} from '../shared/domain';
 const sample = (): RequestRecord => ({id:9050,agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Formula',status:'shipped',shipments:[{eta:'2026-11-01',casesShipped:2,carrier:'ups',trackingNumbers:['A']},{eta:'2026-11-03',casesShipped:3,carrier:'fedex',trackingNumbers:['B']}]});
@@ -24,6 +25,21 @@ it('records only selected shipments and completes only after all are received',(
     expect(last.status).toBe('complete'); expect(last.receivedStatus).toBe('received');
     expect(last.shipments![0]!.receivedAt).toBe('2026-11-01T10:00:00Z');
     expect(deliveryCategory(last)).toBe('received');
+});
+it('records receipt-driven damage and discrepancy updates with the reporting agency side',()=>{
+ const request=sample();request.shipments![0]={...request.shipments![0]!,unitsPerCase:6};
+ const select=(row:NonNullable<RequestRecord['shipments']>[number],receivedCases:number,damagedCases:number,issueNotes?:string)=>({index:0,key:shipmentReceiptKey(row),expectedReceipt:receiptQuantityKey(row),expectedIssue:JSON.stringify(row.issue??null),receivedCases,damagedCases,...(issueNotes!==undefined?{issueNotes}:{})});
+ const reported={...request,...confirmShipmentReceipts(request,[select(request.shipments![0]!,2,1)],100,'2026-11-01T10:00:00Z','agency')};
+ expect(reported.shipments![0]!.issue!.events).toMatchObject([{action:'report',actorSide:'agency',issueType:'damaged',createdAt:'2026-11-01T10:00:00Z'}]);
+ const updated={...reported,...confirmShipmentReceipts(reported,[select(reported.shipments![0]!,1,0,'Updated count')],200,'2026-11-02T10:00:00Z','reviewer')};
+ expect(updated.shipments![0]!.issue!.events!.map(event=>[event.action,event.actorSide,event.issueType])).toEqual([['report','agency','damaged'],['update','reviewer','incomplete']]);
+ const resolved={...updated,...confirmShipmentReceipts(updated,[select(updated.shipments![0]!,2,0)],200,'2026-11-03T10:00:00Z','reviewer')};
+ expect(resolved.shipments![0]!.issue!.events!.map(event=>event.action)).toEqual(['report','update','resolve']);
+});
+it('records a simple receipt damage report with the submitting agency side',()=>{
+ const request=sample();const row=request.shipments![0]!;
+ const result=confirmSimpleShipmentReceipt(request,{index:0,key:shipmentReceiptKey(row),expectedReceipt:receiptQuantityKey(row),expectedIssue:JSON.stringify(null),damaged:true,issueNotes:'Damaged on arrival'},100,'2026-11-01T10:00:00Z','agency');
+ expect(result.shipments![0]!.issue!.events).toMatchObject([{action:'report',actorSide:'agency',issueType:'damaged',createdAt:'2026-11-01T10:00:00Z'}]);
 });
 it('rejects empty, changed, invalid, and unsent selections',()=>{
     const request=sample(); const key=shipmentReceiptKey(request.shipments![0]!);

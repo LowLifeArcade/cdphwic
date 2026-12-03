@@ -78,13 +78,41 @@ it('appends CDPH/WIC responses without resolving the report and retains response
  expect(edited.shipments![0]!.issue!.responses).toEqual(responded.shipments![0]!.issue!.responses);
  expect(()=>applyShipmentIssue(responded,{...command(responded),action:'respond',notes:' '},200)).toThrow();
 });
+it('records a distinct event for each issue action and preserves the actor side',()=>{
+ const request=fixture();
+ const reported={...request,...applyShipmentIssue(request,command(request),100,'2026-11-01T10:00:00Z','agency')};
+ const updated={...reported,...applyShipmentIssue(reported,{...command(reported),action:'update',type:'missing',notes:'Updated details'},200,'2026-11-02T10:00:00Z','reviewer')};
+ const responded={...updated,...applyShipmentIssue(updated,{...command(updated),action:'respond',notes:'Carrier contacted.'},100,'2026-11-03T10:00:00Z','agency')};
+ const resolved={...responded,...applyShipmentIssue(responded,{...command(responded),action:'resolve'},200,'2026-11-04T10:00:00Z','reviewer')};
+ const reopened={...resolved,...applyShipmentIssue(resolved,{...command(resolved),action:'reopen'},200,'2026-11-05T10:00:00Z','reviewer')};
+ const events=reopened.shipments![0]!.issue!.events!;
+ expect(events.map(({action,actorSide,issueType,createdAt})=>({action,actorSide,issueType,createdAt}))).toEqual([
+  {action:'report',actorSide:'agency',issueType:'damaged',createdAt:'2026-11-01T10:00:00Z'},
+  {action:'update',actorSide:'reviewer',issueType:'missing',createdAt:'2026-11-02T10:00:00Z'},
+  {action:'respond',actorSide:'agency',issueType:'missing',createdAt:'2026-11-03T10:00:00Z'},
+  {action:'resolve',actorSide:'reviewer',issueType:'missing',createdAt:'2026-11-04T10:00:00Z'},
+  {action:'reopen',actorSide:'reviewer',issueType:'missing',createdAt:'2026-11-05T10:00:00Z'},
+ ]);
+ expect(events.every(event=>typeof event.id==='string'&&event.id.length>0)).toBe(true);
+ expect(new Set(events.map(event=>event.id)).size).toBe(5);
+});
 it('resolves and marks only the selected shipment received, completing only when all others are received',()=>{
  const request=fixture();const reported={...request,...applyShipmentIssue(request,command(request),100)};
  const resolved={...reported,...applyShipmentIssue(reported,{...command(reported),action:'resolve-received'},100,'2026-11-02T11:00:00Z')};
  expect(resolved.shipments![0]!.issue!.resolvedBy).toBe(100);expect(resolved.shipments![0]!.receivedAt).toBe('2026-11-02T11:00:00Z');
  expect(resolved.shipments![1]!.receivedAt).toBeUndefined();expect(resolved.status).toBe('shipped');
+ expect(resolved.shipments![0]!.issue!.events!.map(event=>event.action)).toEqual(['report','resolve-received']);
  const complete={...resolved,...confirmShipmentReceipts(resolved,[{index:1,key:shipmentReceiptKey(resolved.shipments![1]!),receivedCases:(resolved.shipments![1]!).casesShipped,expectedReceipt:receiptQuantityKey(resolved.shipments![1]!)}],100)};
  expect(complete.status).toBe('complete');
+});
+it('records a reopen when resolve-and-receive still finds damaged quantity',()=>{
+ const request=fixture();request.shipments![0]={...request.shipments![0]!,unitsPerCase:6};
+ const receipt={index:0,key:shipmentReceiptKey(request.shipments![0]!),expectedReceipt:receiptQuantityKey(request.shipments![0]!),receivedCases:2,damagedCases:1};
+ const reported={...request,...confirmShipmentReceipts(request,[receipt],100,'2026-11-01T10:00:00Z','agency')};
+ const row=reported.shipments![0]!;
+ const resolved={...reported,...applyShipmentIssue(reported,{index:0,key:shipmentReceiptKey(row),expectedIssue:shipmentIssueKey(row),expectedReceipt:receiptQuantityKey(row),receivedCases:2,damagedCases:1,action:'resolve-received'},200,'2026-11-02T10:00:00Z','reviewer')};
+ expect(resolved.shipments![0]!.issue!.resolvedAt).toBeUndefined();
+ expect(resolved.shipments![0]!.issue!.events!.map(event=>[event.action,event.actorSide])).toEqual([['report','agency'],['resolve-received','reviewer'],['reopen','reviewer']]);
 });
 it('updates a resolved issue without reopening it, then reopens it while retaining responses and receipts',()=>{
  const request=fixture();const reported={...request,...applyShipmentIssue(request,command(request),100)};
@@ -109,6 +137,7 @@ it('deletes a report without deleting received quantities, dispositions, or resp
  expect(removed.shipments![0]!.issue).toBeUndefined();
  expect(removed.shipments![0]!.receivedCases).toBe(1);
  expect(removed.shipments![0]!.deletedIssues![0]).toMatchObject({deletedBy:100,deletedAt:'2026-10-29T12:00:00Z',issue:reported.shipments![0]!.issue});
+ expect(removed.shipments![0]!.deletedIssues![0]!.issue.events).toEqual(reported.shipments![0]!.issue!.events);
  expect(removed.status).toBe('shipped');
  expect(()=>applyShipmentIssue(removed,{...command(removed),action:'delete'},100)).toThrow();
 });

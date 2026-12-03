@@ -19,11 +19,22 @@ export async function requestNotices(db:D1Database,user:SessionUser,medicalDocum
  const reads=await db.prepare('SELECT notice_id FROM surplus_notice_reads WHERE user_id=?').bind(user.id).all<{notice_id:string}>();
  const seen=new Set(reads.results.map(row=>row.notice_id));
  const allRequests=records.results.map(row=>JSON.parse(row.request_json) as RequestRecord);
- const notices:Array<{id:string;kind:string;title:string;request_id:number;participant_name:string;submission_date?:string;formula_label?:string;anticipated_eta?:string;actual_eta?:string;notes:string;version_id?:string;transfer_id?:string;is_read:number}>=[];
+ const notices:Array<{id:string;kind:string;title:string;request_id:number;participant_name:string;submission_date?:string;formula_label?:string;anticipated_eta?:string;actual_eta?:string;notes:string;version_id?:string;transfer_id?:string;shipment_id?:string;shipment_index?:number;action?:import('../../shared/domain').ShipmentIssueEventAction;issue_type?:'damaged'|'missing'|'incomplete';is_read:number}>=[];
  for(const row of records.results){
   const request=normalizeMoreInfoSenders(JSON.parse(row.request_json) as RequestRecord);
   if(!canSeeAgency(user,request.agencyId))continue;
   const formulaLabel=requestFormulas(request).map(formula=>shipmentFormulaLabel({productName:formula.otherFormulaName||formula.productName,productForm:formula.productForm,flavor:formula.flavor})).join(' + ');
+  const actionText={report:'was reported',update:'was updated',respond:'received a response',resolve:'was resolved','resolve-received':'was resolved and marked received',reopen:'was reopened'} as const;
+  for(const [shipmentIndex,shipment] of requestShipments(request).entries()){
+   const issueHistory=[...(shipment.issue?[shipment.issue]:[]),...(shipment.deletedIssues??[]).map(entry=>entry.issue)];
+   const formula=resolveShipmentFormula(request,shipment);
+   for(const issue of issueHistory)for(const event of issue.events??[]){
+    if(event.actorSide===(user.memberType==='agency'?'agency':'reviewer'))continue;
+    const id=`shipment-issue:${request.id}:${event.id}`;
+    const issueType=event.issueType[0]!.toUpperCase()+event.issueType.slice(1);
+    notices.push({id,kind:'shipment-issue',title:'Shipment Issue Update',request_id:request.id,participant_name:request.participantName,submission_date:request.submissionDate,formula_label:formula?shipmentFormulaLabel(formula):formulaLabel,...(shipment.shipmentId?{shipment_id:shipment.shipmentId}:{}),shipment_index:shipmentIndex,action:event.action,issue_type:event.issueType,notes:`Shipment ${shipmentIndex+1}: ${issueType} issue ${actionText[event.action]}.`,is_read:seen.has(id)?1:0});
+   }
+  }
   const offer=request.documentationExtensionOffer;
   if(!reviewer&&medicalDocumentationExtensions&&offer?.enabled){
    const linked=allRequests.filter(candidate=>candidate.documentationExtensionSourceRequestId===request.id);

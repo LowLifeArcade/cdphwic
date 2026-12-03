@@ -25,10 +25,11 @@ export async function updateSubmittedShipmentReceipt(
     previous: RequestRecord,
     selections: ShipmentReceiptSelection[],
     actorId: number,
+    actorSide: 'agency'|'reviewer' = 'reviewer',
 ) {
     const prepared = await prepareCatalogReceiptPackaging(db, previous, selections);
     let updates = {
-        ...confirmShipmentReceipts(prepared.request, prepared.selections, actorId),
+        ...confirmShipmentReceipts(prepared.request, prepared.selections, actorId, undefined, actorSide),
         ...(originalCaseApproval(previous) !== undefined
             ? {
                   originalApprovedCases: originalCaseApproval(previous),
@@ -168,8 +169,9 @@ export async function updateSubmittedSimpleShipmentReceipt(
     previous: RequestRecord,
     command: SimpleShipmentReceiptCommand,
     actorId: number,
+    actorSide: 'agency'|'reviewer' = 'reviewer',
 ) {
-    const updates = keepSplitFulfillmentOpen(previous, confirmSimpleShipmentReceipt(previous, command, actorId));
+    const updates = keepSplitFulfillmentOpen(previous, confirmSimpleShipmentReceipt(previous, command, actorId, undefined, actorSide));
     return writeRecord(
         db,
         previous,

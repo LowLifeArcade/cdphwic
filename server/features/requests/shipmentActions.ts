@@ -26,8 +26,9 @@ export async function updateSubmittedShipmentCases(
     previous: RequestRecord,
     command: ShipmentCaseCommand,
     actorId: number,
+    actorSide: 'agency'|'reviewer' = 'reviewer',
 ) {
-    let updates = applyShipmentCaseCommand(previous, command, actorId);
+    let updates = applyShipmentCaseCommand(previous, command, actorId, undefined, actorSide);
     updates = keepSplitFulfillmentOpen(previous, updates);
     if (command.action === 'replacement' && previous.shipmentDrafts && updates.shipments) {
         const plannedIds = new Set(previous.shipmentDrafts.map(row => row.shipmentId));

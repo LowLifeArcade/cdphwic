@@ -13,6 +13,7 @@ const notices: Record<string, [string, string]> = {
     'request-response': ['Response to Request More Info', 'The Local Agency responded.'],
     'request-eta': ['Shipment Update', 'Shipment details and authorization are ready.'],
     'request-special-order': ['Special Order Delivery Update', 'Special order delivery details were updated.'],
+    'shipment-issue': ['Shipment Issue Update', 'A shipment issue was reported, updated, or resolved.'],
     'transfer-availability': ['Transfer Availability Response', 'The sending agency responded about stock availability.'],
     'transfer-stock': ['Transfer Request', 'Confirm the reserved product is available.'],
     'transfer-ready': ['Transfer Labels Ready', 'Download the labels and arrange pickup.'],
