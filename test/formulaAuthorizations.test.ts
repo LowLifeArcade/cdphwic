@@ -25,6 +25,14 @@ it('starts unsaved formula issuance with an unselected month while preserving sa
  expect(formulaAuthorizations(request)[0]!.benefitIssuances[0]!.month).toBe('2026-09');
 });
 
+it('allows saving Formula 1 while Formula 2 still has its untouched empty issuance row',()=>{
+ const rows=formulaAuthorizations(request);
+ expect(rows[1]!.benefitIssuances).toEqual([{month:'',quantity:0}]);
+ expect(validateFormulaAuthorizations(rows)).toEqual([]);
+ rows[1]!.totalUnitsIssued=1;
+ expect(validateFormulaAuthorizations(rows).join(' ')).toContain('Formula 2: Each benefit row needs a month.');
+});
+
 it('restores legacy first-formula issuance when an older saved authorization is empty',()=>{
  const legacy={...request,productName:'EleCare Jr',productForm:'powder' as const,approvedCases:3,approvedMonths:3,benefitIssuances:[{month:'2026-11',quantity:6},{month:'2026-12',quantity:6},{month:'2027-01',quantity:6}],requestedFormulas:[{productName:'EleCare Jr',productForm:'powder' as const,flavor:'Vanilla'}],formulaAuthorizations:[{productName:'EleCare Jr',productForm:'powder' as const,flavor:'Vanilla',totalUnitsIssued:0,unitsToOrder:0,approvedCases:0,standardCases:0,specialOrderCases:0,approvedMonths:0,benefitIssuances:[]}]} as RequestRecord;
  const rows=formulaAuthorizations(legacy);

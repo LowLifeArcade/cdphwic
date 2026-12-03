@@ -42,6 +42,10 @@ export function validateFormulaAuthorizations(rows:FormulaAuthorization[]):strin
    if(!Number.isSafeInteger(row.standardCases)||row.standardCases!<0||!Number.isSafeInteger(row.specialOrderCases)||row.specialOrderCases!<0)allocationErrors.push('Enter a whole, nonnegative Standard and Special Order case quantity.');
    else if((row.standardCases!+row.specialOrderCases!)!==row.approvedCases)allocationErrors.push('Standard and Special Order cases must equal Approved Cases.');
   }
-  return [...validateRequestDetailNumbers(row),...validateBenefitIssuances(row.benefitIssuances),...allocationErrors].map(error=>`Formula ${index+1}: ${error}`);
+  const hasIssuanceActivity=row.benefitIssuances.some(item=>item.month!==''||item.quantity!==0)
+   ||[row.totalUnitsIssued,row.unitsToOrder,row.approvedCases,row.standardCases,row.specialOrderCases].some(value=>value!==undefined&&value!==0)
+   ||(row.localSurplusAllocations??[]).some(allocation=>allocation.units!==0);
+  const issuanceErrors=hasIssuanceActivity?validateBenefitIssuances(row.benefitIssuances):[];
+  return [...validateRequestDetailNumbers(row),...issuanceErrors,...allocationErrors].map(error=>`Formula ${index+1}: ${error}`);
  });
 }
