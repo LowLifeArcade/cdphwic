@@ -33,6 +33,8 @@ it('shows shipment issue notices and links to the request shipments section',()=
  expect(inbox).toContain('View Shipment');
  expect(inbox).toContain('hash:`#shipments-${n.request_id}`');
  expect(inbox).toContain('@click="viewShipmentIssue(n)"');
+ expect(inbox).toContain("shipment-issue-notes':n.kind==='shipment-issue'");
+ expect(inbox).toContain('.request-notice-notes.shipment-issue-notes{display:block');
  expect(inbox).toContain('await read(notice.id)');
  expect(inbox).toContain("new CustomEvent('open-shipment-issue'");
  expect(list).toContain("window.addEventListener('open-shipment-issue',openShipmentIssue)");

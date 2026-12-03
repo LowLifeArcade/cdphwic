@@ -32,7 +32,9 @@ export async function requestNotices(db:D1Database,user:SessionUser,medicalDocum
     if(event.actorSide===(user.memberType==='agency'?'agency':'reviewer'))continue;
     const id=`shipment-issue:${request.id}:${event.id}`;
     const issueType=event.issueType[0]!.toUpperCase()+event.issueType.slice(1);
-    notices.push({id,kind:'shipment-issue',title:'Shipment Issue Update',request_id:request.id,participant_name:request.participantName,submission_date:request.submissionDate,formula_label:formula?shipmentFormulaLabel(formula):formulaLabel,...(shipment.shipmentId?{shipment_id:shipment.shipmentId}:{}),shipment_index:shipmentIndex,action:event.action,issue_type:event.issueType,notes:`Shipment ${shipmentIndex+1}: ${issueType} issue ${actionText[event.action]}.`,is_read:seen.has(id)?1:0});
+    const summary=`Shipment ${shipmentIndex+1}: ${issueType} issue ${actionText[event.action]}.`;
+    const detail=event.details?.trim();
+    notices.push({id,kind:'shipment-issue',title:'Shipment Issue Update',request_id:request.id,participant_name:request.participantName,submission_date:request.submissionDate,formula_label:formula?shipmentFormulaLabel(formula):formulaLabel,...(shipment.shipmentId?{shipment_id:shipment.shipmentId}:{}),shipment_index:shipmentIndex,action:event.action,issue_type:event.issueType,notes:detail?`${summary} ${event.action==='respond'?'Response':'Details'}: ${detail}`:summary,is_read:seen.has(id)?1:0});
    }
   }
   const offer=request.documentationExtensionOffer;

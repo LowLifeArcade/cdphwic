@@ -154,7 +154,7 @@ async function download(kind: string) {
                 <p v-if="['request-info','request-eta','request-special-order','request-response','shipment-issue','documentation-extension-offer','transfer-pickup','transfer-confirmed','transfer-availability','transfer-stock','transfer-ready'].includes(n.kind)" class="notice-kind">{{notificationNature(n)}}</p>
                 <template v-if="n.kind==='documentation-extension-offer'"><p class="request-notice-notes notice-message">{{n.notes}}</p><NuxtLink class="button button-secondary" :to="{path:`/requests/extensions/${n.request_id}`}" @click="open=false">Request Extension</NuxtLink></template>
                 <template v-if="n.kind==='request-info' || n.kind==='request-eta' || n.kind==='request-special-order' || n.kind==='request-response' || n.kind==='shipment-issue' || n.kind==='transfer-pickup' || n.kind==='transfer-confirmed'">
-                    <p v-if="n.kind==='request-info' || n.kind==='request-response' || n.kind==='shipment-issue'" class="request-notice-notes notice-message">{{n.notes}}</p>
+                    <p v-if="n.kind==='request-info' || n.kind==='request-response' || n.kind==='shipment-issue'" class="request-notice-notes notice-message" :class="{'shipment-issue-notes':n.kind==='shipment-issue'}">{{n.notes}}</p>
                     <p v-else-if="n.kind==='request-eta'" class="notice-summary notice-message">Shipment details and authorization are ready.</p>
                     <template v-else-if="n.kind==='request-special-order'"><p v-if="n.actual_eta" class="notice-summary notice-message">Actual ETA: {{formatDisplayDate(n.actual_eta)}}</p><p v-else class="notice-summary notice-message">{{n.notes}} Anticipated ETA: {{formatDisplayDate(n.anticipated_eta)}}.</p><NuxtLink class="button button-secondary" :to="{path:'/requests',query:{request:n.request_id}}" @click="open=false">View Request</NuxtLink></template>
                     <p v-else-if="n.kind==='transfer-pickup'" class="notice-summary notice-message">The sending agency confirmed GSO pickup.</p>
@@ -262,4 +262,4 @@ async function download(kind: string) {
 }
 </style>
 
-<style scoped>.request-notice-notes{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}</style>
+<style scoped>.request-notice-notes{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}.request-notice-notes.shipment-issue-notes{display:block;-webkit-line-clamp:unset;overflow:visible;}</style>

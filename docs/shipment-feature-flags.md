@@ -1,6 +1,6 @@
 # Shipment feature flags
 
-Detailed shipment tracking is disabled by default. Set `NUXT_PUBLIC_SHIPMENT_QUANTITY_TRACKING=true` to enable replacement/closure controls and advanced quantity tracking.
+Detailed shipment tracking is disabled by default. Production now sets `NUXT_PUBLIC_SHIPMENT_QUANTITY_TRACKING=true`, which enables replacement/closure controls and advanced quantity tracking. Local development explicitly keeps this flag off. Set the production runtime variable to `false` to turn these controls off again.
 
 Distributor **Cases Shipped** entry and display are controlled independently by `NUXT_PUBLIC_SHIPMENT_CASES_SHIPPED` (default **true**). Turning this on does not enable advanced tracking, reconciliation, or overage alerts. Turning it off hides the field without deleting saved quantities.
 

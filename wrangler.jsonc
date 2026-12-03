@@ -16,6 +16,7 @@
     "compatibility_flags": ["nodejs_compat"],
     "vars": {
         "ENV": "prod",
+        "NUXT_PUBLIC_SHIPMENT_QUANTITY_TRACKING": "true",
     },
     "d1_databases": [
         {
@@ -36,6 +37,7 @@
         "dev": {
             "vars": {
                 "ENV": "dev",
+                "NUXT_PUBLIC_SHIPMENT_QUANTITY_TRACKING": "false",
             },
             "d1_databases": [
                 {

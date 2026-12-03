@@ -296,6 +296,7 @@ it('routes each shipment issue event to the other party and preserves unread eve
  const notice=reviewerNotices.find(item=>item.kind==='shipment-issue');
  expect(notice).toMatchObject({kind:'shipment-issue',request_id:original.id,action:'report',issue_type:'damaged',is_read:0});
  expect(notice?.shipment_id).toBe(row.shipmentId);
+ expect(notice?.notes).toContain('Details: One damaged case.');
  expect(notice?.id).toBe(`shipment-issue:${original.id}:${reported.shipments![0]!.issue!.events![0]!.id}`);
  expect((await requestNotices(db,getDemoUser('agency'))).some(item=>item.kind==='shipment-issue')).toBe(false);
  const agencyAdmin={...getDemoUser('agency'),role:'admin' as const};
@@ -308,10 +309,16 @@ it('routes each shipment issue event to the other party and preserves unread eve
  const responseAgain=await updateSubmittedShipmentIssue(db,response,{...command,expectedIssue:shipmentIssueKey(response.shipments![0]!),action:'respond',notes:'Replacement requested.'},getDemoUser('agency').id,'agency');
  const reviewerEvents=(await requestNotices(db,getDemoUser('internal'))).filter(item=>item.kind==='shipment-issue');
  expect(reviewerEvents.map(item=>item.action)).toEqual(['report','respond','respond']);
+ expect(reviewerEvents.map(item=>item.notes)).toContain('Shipment 1: Missing issue received a response. Response: Carrier notified.');
+ expect(reviewerEvents.map(item=>item.notes)).toContain('Shipment 1: Missing issue received a response. Response: Replacement requested.');
  expect(new Set(reviewerEvents.map(item=>item.id)).size).toBe(3);
  expect((await requestNotices(db,getDemoUser('internal'))).filter(item=>item.kind==='shipment-issue').map(item=>item.id)).toEqual(reviewerEvents.map(item=>item.id));
  const agencyNotices=await requestNotices(db,getDemoUser('agency'));
  expect(agencyNotices.filter(item=>item.kind==='shipment-issue').map(item=>item.action)).toEqual(['update','update']);
+ expect(agencyNotices.filter(item=>item.kind==='shipment-issue').map(item=>item.notes)).toEqual([
+  'Shipment 1: Missing issue was updated. Details: One damaged case.',
+  'Shipment 1: Missing issue was updated. Details: Updated: two cases missing.',
+ ]);
  expect(new Set(agencyNotices.filter(item=>item.kind==='shipment-issue').map(item=>item.id)).size).toBe(2);
  await db.prepare('INSERT INTO surplus_notice_reads(notice_id,user_id) VALUES(?,?)').bind(notice!.id,getDemoUser('internal').id).run();
  expect((await requestNotices(db,getDemoUser('internal'))).find(item=>item.id===notice!.id)?.is_read).toBe(1);

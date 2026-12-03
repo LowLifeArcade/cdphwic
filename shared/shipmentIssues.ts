@@ -48,7 +48,8 @@ export function applyShipmentIssue(request:RequestRecord,command:ShipmentIssueCo
     } else fail('Select a valid shipment issue action.');
     if(command.action!=='delete'&&rows[index]?.issue){
         const issue=rows[index]!.issue!;
-        rows[index]={...rows[index]!,issue:appendShipmentIssueEvent(issue,command.action,senderType??'reviewer',now)};
+        const details=command.action==='respond'?issue.responses?.at(-1)?.notes??issue.notes:command.notes??issue.notes;
+        rows[index]={...rows[index]!,issue:appendShipmentIssueEvent(issue,command.action,senderType??'reviewer',now,details)};
     }
     if(confirmReceived){
         const confirmed=confirmShipmentReceipts({...request,shipments:rows},[{shipmentId:rows[index]!.shipmentId,index,key:command.key,receivedCases:command.receivedCases,receivedLooseUnits:command.receivedLooseUnits,damagedCases:command.damagedCases,damagedLooseUnits:command.damagedLooseUnits,expectedReceipt:command.expectedReceipt}],actorId,now,senderType??'reviewer',false);

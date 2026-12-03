@@ -21,7 +21,7 @@ export type RequestScope = 'all' | 'mine';
 export type ProductCoverage = 'wic' | 'medical';
 export type ProductForm = 'powder' | 'concentrate' | 'ready-to-feed';
 export type ShipmentIssueEventAction = 'report'|'update'|'respond'|'resolve'|'resolve-received'|'reopen';
-export interface ShipmentIssueEvent {id:string;action:ShipmentIssueEventAction;actorSide:'agency'|'reviewer';issueType:'damaged'|'missing'|'incomplete';createdAt:string}
+export interface ShipmentIssueEvent {id:string;action:ShipmentIssueEventAction;actorSide:'agency'|'reviewer';issueType:'damaged'|'missing'|'incomplete';createdAt:string;details?:string}
 
 export interface SessionUser {
     id: number;

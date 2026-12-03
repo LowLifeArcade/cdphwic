@@ -9,6 +9,7 @@ const command=(r:RequestRecord,index=0)=>({index,key:shipmentReceiptKey(r.shipme
 it('reports one shipment while allowing receipt of the other and blocking completion',()=>{
  const request=fixture();const reported={...request,...applyShipmentIssue(request,command(request),100,'2026-11-01T10:00:00Z')};
  expect(reported.shipments![0]!.issue).toMatchObject({type:'damaged',notes:'Two damaged cases',reportedBy:100,reportedAt:'2026-11-01T10:00:00Z'});
+ expect(reported.shipments![0]!.issue!.events![0]).toMatchObject({action:'report',details:'Two damaged cases'});
  expect(reported.shipments![1]!.issue).toBeUndefined();expect(deliveryCategory(reported)).toBe('issue');
  expect(canConfirmShipment(reported,reported.shipments![0]!)).toBe(true);
  expect(confirmShipmentReceipts(reported,[{index:0,key:shipmentReceiptKey(reported.shipments![0]!),receivedCases:2}],100).shipments![0]!.issue!.resolvedAt).toBeUndefined();
@@ -73,8 +74,10 @@ it('appends CDPH/WIC responses without resolving the report and retains response
  const request=fixture();const reported={...request,...applyShipmentIssue(request,command(request),100)};
  const responded={...reported,...applyShipmentIssue(reported,{...command(reported),action:'respond',notes:'We are checking with the carrier.'},200,'2026-11-02T10:00:00Z','reviewer')};
  expect(responded.shipments![0]!.issue!.responses).toEqual([{notes:'We are checking with the carrier.',createdAt:'2026-11-02T10:00:00Z',createdBy:200,senderType:'reviewer'}]);
+ expect(responded.shipments![0]!.issue!.events!.at(-1)).toMatchObject({action:'respond',details:'We are checking with the carrier.'});
  expect(responded.shipments![0]!.issue!.resolvedAt).toBeUndefined();expect(responded.status).toBe('damaged');
  const edited={...responded,...applyShipmentIssue(responded,{...command(responded),action:'update',notes:'Updated agency details'},100)};
+ expect(edited.shipments![0]!.issue!.events!.at(-1)).toMatchObject({action:'update',details:'Updated agency details'});
  expect(edited.shipments![0]!.issue!.responses).toEqual(responded.shipments![0]!.issue!.responses);
  expect(()=>applyShipmentIssue(responded,{...command(responded),action:'respond',notes:' '},200)).toThrow();
 });

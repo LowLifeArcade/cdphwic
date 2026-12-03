@@ -1,5 +1,7 @@
 import {it,expect} from 'vitest';
+import {readFileSync} from 'node:fs';
 import {shipmentFeatureFlags,shipmentCaseActionEnabled,shipmentFeatureDefaults} from '../shared/featureFlags';
+const wrangler=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
 it('disables over-delivery tracking and case reconciliation by default',()=>{
  expect(shipmentFeatureFlags(shipmentFeatureDefaults)).toEqual({casesShipped:true,receiptQuantities:true,quantityTracking:false,potentialOverDelivery:false,caseReconciliation:false,compactRows:false,splitOrderTypes:false});
  expect(shipmentFeatureFlags({})).toEqual({casesShipped:true,receiptQuantities:true,quantityTracking:false,potentialOverDelivery:false,caseReconciliation:false,compactRows:false,splitOrderTypes:false});
@@ -19,6 +21,14 @@ it('keeps reconciliation and overage disabled while receipts remain available',(
 });
 
 it('can disable receipt quantities independently',()=>{expect(shipmentFeatureFlags({shipmentReceiptQuantities:false}).receiptQuantities).toBe(false);expect(shipmentFeatureFlags({shipmentReceiptQuantities:'false'}).receiptQuantities).toBe(false);});
+
+it('enables replacement shipment controls in production without enabling reconciliation',()=>{
+ const productionVars=wrangler.slice(wrangler.indexOf('"vars"'),wrangler.indexOf('"d1_databases"'));
+ const devVars=wrangler.slice(wrangler.indexOf('"dev"'));
+ expect(productionVars).toContain('"NUXT_PUBLIC_SHIPMENT_QUANTITY_TRACKING": "true"');
+ expect(devVars).toContain('"NUXT_PUBLIC_SHIPMENT_QUANTITY_TRACKING": "false"');
+ expect(shipmentFeatureFlags({shipmentQuantityTracking:'true'})).toMatchObject({quantityTracking:true,caseReconciliation:false,potentialOverDelivery:false});
+});
 
 it('controls Cases Shipped independently of reconciliation and overage',()=>{
  const flags=shipmentFeatureFlags({shipmentCasesShipped:true,shipmentQuantityTracking:false});

@@ -49,7 +49,7 @@ export function applyShipmentCaseCommand(request:RequestRecord,command:ShipmentC
         if (shipmentReceived(request,row) || row.replacedAt) fail('Only an unreceived original shipment can be closed as replaced.');
         if (!rows.some(r=>r.replacementFor===index && (r.replacedAt || (shipmentReceived(request,r) && shipmentQuantities(request,r).usableUnits>0)))) fail('Receive a linked replacement before closing the original.');
         if (typeof command.notes!=='string' || !command.notes.trim() || command.notes.length>4000) fail('Document why the original shipment is being closed as replaced.');
-        shipments=rows.map((r,rowIndex)=>rowIndex===index?{...r,dispatched:shipmentDispatched(request,r),replacedAt:now,replacedBy:actorId,replacementClosureNote:command.notes!.trim(),...(r.issue && !r.issue.resolvedAt?{issue:{...appendShipmentIssueEvent(r.issue,'resolve',actorSide,now),resolvedAt:now,resolvedBy:actorId}}:{})}:r);
+        shipments=rows.map((r,rowIndex)=>rowIndex===index?{...r,dispatched:shipmentDispatched(request,r),replacedAt:now,replacedBy:actorId,replacementClosureNote:command.notes!.trim(),...(r.issue && !r.issue.resolvedAt?{issue:{...appendShipmentIssueEvent(r.issue,'resolve',actorSide,now,command.notes!.trim()),resolvedAt:now,resolvedBy:actorId}}:{})}:r);
         return {shipments,...(originalCaseApproval(request)!==undefined?{originalApprovedCases:originalCaseApproval(request)}:{}),...shipmentIssueSummary({...request,shipments,receivedStatus:'shipped'},shipments)};
     } else {
         if (!shipmentDispatched(request,row)) fail('Record cases only for a shipped delivery.');
