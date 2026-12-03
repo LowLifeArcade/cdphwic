@@ -32,7 +32,7 @@ import {validateRequestedMonths} from '~/../shared/requestMonthSelection';
 import {editableRequestFormulas,requestFormulaUpdates} from '~/../shared/requestFormulaEditing';
 import { formulaEntryName, validateFormulaEntry, validateFormulaSelection, type FormulaEntry } from '~/../shared/formulaEntries';
 import { shipmentReceived, allShipmentsConfirmed, shipmentReceiptKey, type ShipmentReceiptSelection } from '~/../shared/shipmentReceipts';
-import {staffShipmentRows,shipmentHasUnsentChanges,publishedShipmentForDraft,publishedShipmentIndex} from '~/../shared/shipmentPublishing';
+import {staffShipmentRows,shipmentHasUnsentChanges,publishedShipmentForDraft,publishedShipmentIndex,removeShipmentDraftRow} from '~/../shared/shipmentPublishing';
 import {blankShipment,hasShipmentDetails,requestShipments,validateShipments,type RequestShipment} from '~/../shared/requestShipments';
 import { formatDisplayDate, requestFormulas, participantNames, formulaFormLabel, providerAddressLines, submissionDateOnly } from '~/../shared/requestPresentation';
 import { validateDiagnoses } from '~/../shared/diagnosisCatalog';
@@ -673,7 +673,14 @@ async function confirmDeleteShipment(){
     if(index>=savedCount){
         draft.shipments?.splice(index,1);
     }else{
-        await save({deleteShipmentIndex:index,deleteShipmentId:draft.shipments?.[index]?.shipmentId});
+        const shipmentRows=(draft.shipments??staffShipmentRows(props.request)).map(row=>({...row,trackingNumbers:[...row.trackingNumbers]}));
+        const shipmentId=shipmentRows[index]?.shipmentId;
+        const updates={deleteShipmentIndex:index,deleteShipmentId:shipmentId};
+        if(clearingDistributorOrder){
+            await save(updates,()=>{draft.shipments=removeShipmentDraftRow(shipmentRows,index,shipmentId);});
+        }else{
+            await save(updates);
+        }
         if(error.value)return;
     }
     deletingShipmentIndex.value=null;

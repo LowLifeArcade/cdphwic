@@ -27,6 +27,10 @@ export function staffShipmentRows(request:RequestRecord):RequestShipment[] {
   return {...old,...shipmentPlan(row),etaSentAt:old?.etaSentAt,trackingNumbers:[...row.trackingNumbers]};
  });
 }
+export function removeShipmentDraftRow(rows:RequestShipment[],index:number,shipmentId?:string):RequestShipment[] {
+ const targetIndex=shipmentId===undefined?index:rows.findIndex(row=>row.shipmentId===shipmentId);
+ return targetIndex<0?rows:[...rows.slice(0,targetIndex),...rows.slice(targetIndex+1)];
+}
 export function withoutShipmentDrafts<T extends Partial<RequestRecord>>(request:T):T {
  const {shipmentDrafts,deletedShipments,pendingSpecialOrders:_pendingSpecialOrders,anticipatedShipmentCount:_anticipatedShipmentCount,...publicRequest}=request;
  const anticipatedShipmentCount=(shipmentDrafts??[]).filter(hasShipmentDetails).length;

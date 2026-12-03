@@ -314,6 +314,14 @@ describe('request operations UI', () => {
         expect(drawer).toContain('@clear-order="clearDistributorOrder"');
         expect(drawer).toContain('Are you sure you want to clear this planned distributor order?');
     });
+
+    it('clears only the selected order and keeps the current Issuance draft',()=>{
+        const clearOrder=drawer.slice(drawer.indexOf('async function confirmDeleteShipment('),drawer.indexOf('function editingShipmentLogistics('));
+        expect(clearOrder).toContain('const updates={deleteShipmentIndex:index,deleteShipmentId:shipmentId}');
+        expect(clearOrder).toContain('await save(updates,()=>{draft.shipments=removeShipmentDraftRow(shipmentRows,index,shipmentId);});');
+        expect(clearOrder).toContain('draft.shipments=removeShipmentDraftRow(shipmentRows,index,shipmentId)');
+        expect(clearOrder).not.toContain('Object.assign(draft,copyRequest(updated))');
+    });
     it('saves the Issuance before writing a distributor plan and reports either failure', () => {
         const saveOrder = drawer.slice(drawer.indexOf('async function saveDistributorOrder('), drawer.indexOf('async function save('));
         expect(saveOrder).toMatch(/await saveStaffFields\(false\)[\s\S]*?if \(error\.value\)[\s\S]*?return;[\s\S]*?shipmentRows/);

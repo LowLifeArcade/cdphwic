@@ -1,11 +1,21 @@
 import {it,expect} from 'vitest';
 import {surplusDb} from './helpers/surplusDb';
 import {ensureSubmittedRequest,updateSubmittedRequest} from '../server/utils/submittedRequests';
-import {shipmentPlan} from '../shared/shipmentPublishing';
+import {shipmentPlan,removeShipmentDraftRow} from '../shared/shipmentPublishing';
 import {shipmentReceiptKey} from '../shared/shipmentReceipts';
 import {receiptQuantityKey} from '../shared/shipmentQuantities';
 it('includes the fulfillment portion in the persisted shipment plan',()=>{
  expect(shipmentPlan({eta:'',casesShipped:2,carrier:'ups',trackingNumbers:[],fulfillmentType:'special'})).toMatchObject({fulfillmentType:'special'});
+});
+it('removes only the requested shipment draft row',()=>{
+ const rows=[
+  {shipmentId:'first',eta:'',casesShipped:1,carrier:'ups' as const,trackingNumbers:['A']},
+  {shipmentId:'clear',eta:'',casesShipped:2,carrier:'fedex' as const,trackingNumbers:['B']},
+  {shipmentId:'last',eta:'',casesShipped:3,carrier:'dhl' as const,trackingNumbers:['C']},
+ ];
+ expect(removeShipmentDraftRow(rows,1,'clear').map(row=>row.shipmentId)).toEqual(['first','last']);
+ expect(rows.map(row=>row.shipmentId)).toEqual(['first','clear','last']);
+ expect(removeShipmentDraftRow(rows,1,'missing')).toEqual(rows);
 });
 it('keeps a request open after receiving Standard cases while Special Order cases remain',async()=>{
  const {updateSubmittedShipmentReceipt}=await import('../server/utils/submittedRequests');
