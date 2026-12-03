@@ -302,8 +302,11 @@ async function saveLocalSurplusAllocation(formulaIndex:number,lotId:string,units
 }
 async function clearAndReleaseLocalSurplus(authorization:FormulaAuthorization,lotId:string){
  const formulaIndex=draft.formulaAuthorizations?.indexOf(authorization)??-1;
- if(formulaIndex<0||savedLocalSurplusUnits(formulaIndex,lotId)<=0)return;
- await saveLocalSurplusAllocation(formulaIndex,lotId,0);
+ if(formulaIndex<0)return;
+ const assigned=assignedLocalSurplusUnits(authorization,lotId);
+ const saved=savedLocalSurplusUnits(formulaIndex,lotId);
+ if(assigned<=0&&saved<=0)return;
+ if(saved>0){await saveLocalSurplusAllocation(formulaIndex,lotId,0);if(error.value)return;}
  if(!error.value)setLocalSurplusAllocation(authorization,lotId,0);
 }
 function localSurplusAvailable(lot:SurplusLot,index:number){return Math.max(0,lot.onHand-lot.reserved+savedLocalSurplusUnits(index,lot.id));}

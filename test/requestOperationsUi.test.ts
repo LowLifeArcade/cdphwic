@@ -327,7 +327,8 @@ describe('request operations UI', () => {
         expect(drawer).toContain('await save({formulaAuthorizations:authorizations},()=>{});');
         expect(drawer).toContain('@click="saveLocalSurplusAllocation(formulaIndex,lot.id,assignedLocalSurplusUnits(authorization,lot.id))"');
         const clearOnHand=drawer.slice(drawer.indexOf('async function clearAndReleaseLocalSurplus('),drawer.indexOf('function localSurplusAvailable('));
-        expect(clearOnHand).toContain('savedLocalSurplusUnits(formulaIndex,lotId)<=0');
+        expect(clearOnHand).toContain('if(assigned<=0&&saved<=0)return;');
+        expect(clearOnHand).toContain('if(saved>0){await saveLocalSurplusAllocation(formulaIndex,lotId,0);if(error.value)return;}');
         expect(clearOnHand).toContain('if(!error.value)setLocalSurplusAllocation(authorization,lotId,0);');
         expect(clearOnHand).not.toContain('saveStaffFields');
     });

@@ -29,6 +29,10 @@ it('keeps same-name formula authorizations paired by request row when requested 
  expect(shipmentFormulaOptions(sameName).map(row=>row.flavor)).toEqual(['Vanilla','Chocolate']);
  expect(validateFormulaOrders(sameName,formulaOrders(sameName))).toBe('');
 });
+it('uses the selected catalog flavor for the authorized shipment formula when it differs from the request flavor',()=>{
+ const selected={requestedFormulas:[{productName:'Boost Kid Essentials 1.0',productForm:'ready-to-feed' as const,ouncesPrescribed:8,flavor:'Chocolate'}],formulaAuthorizations:[{productName:'Boost Kid Essentials 1.0',productForm:'ready-to-feed' as const,flavor:'Vanilla',productCode:'boost-vanilla',benefitIssuances:[]}] } as RequestRecord;
+ expect(shipmentFormulaOptions(selected)[0]).toMatchObject({productName:'Boost Kid Essentials 1.0',flavor:'Vanilla'});
+});
 it('keeps shipment identity on the requested formula while resolving its selected catalog alias',()=>{
  const aliasRequest={
   requestedFormulas:[{productName:'Kate Farms Pediatric Std 1.2 Cal',productForm:'ready-to-feed' as const,ouncesPrescribed:8,flavor:'Chocolate'}],

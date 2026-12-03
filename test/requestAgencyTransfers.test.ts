@@ -52,6 +52,17 @@ it('accepts blank surplus flavor for a catalog product marked Unflavored when sa
  const authorization={productName:'Nutramigen',productForm:'ready-to-feed' as const,productCode:'898202',benefitIssuances:[{month:'2026-12',quantity:6}],localSurplusAllocations:[{lotId:lot.id,units:4}]};
  await expect(syncRequestLocalSurplus(db,request,[authorization],admin)).resolves.toBeUndefined();
 });
+it('validates On Hand against the explicitly selected catalog flavor when it differs from the request flavor',async()=>{
+ const {db,sqlite}=surplusDb();const admin=getDemoUser('admin');
+ const lot=await ensureSurplusLot(db,10,{formulaName:'Boost Kid Essentials 1.0',form:'ready-to-feed',flavor:'Vanilla',expirationDate:'2027-12-30'});
+ await executeSurplusCommand(db,admin,{kind:'reconcile',operationId:'selected-vanilla-stock',lotId:lot.id,quantity:12,expectedVersion:0,reason:'Verified count'});
+ sqlite.prepare("UPDATE products SET name=?,form='ready-to-feed',flavor='Vanilla',active=1 WHERE product_code=?").run('Boost Kid Essentials 1.0','boost-vanilla');
+ if(!sqlite.prepare('SELECT 1 FROM products WHERE product_code=?').get('boost-vanilla'))sqlite.prepare("INSERT INTO products(product_id,product_code,name,form,category,active,flavor) VALUES('boost','boost-vanilla','Boost Kid Essentials 1.0','ready-to-feed','standard',1,'Vanilla')").run();
+ const request=await ensureSubmittedRequest(db,{id:1000013,submissionId:'selected-vanilla-on-hand',agencyId:10,agencyMemberId:100,participantName:'Participant',productName:'Boost Kid Essentials 1.0',productForm:'ready-to-feed',requestedFormulas:[{productName:'Boost Kid Essentials 1.0',productForm:'ready-to-feed',flavor:'Chocolate',ouncesPrescribed:8}],status:'in_progress'});
+ const authorization={productName:'Boost Kid Essentials 1.0',productForm:'ready-to-feed' as const,flavor:'Vanilla',productCode:'boost-vanilla',benefitIssuances:[{month:'2026-12',quantity:6}],localSurplusAllocations:[{lotId:lot.id,units:4}]};
+ await expect(syncRequestLocalSurplus(db,request,[authorization],admin)).resolves.toBeUndefined();
+ expect(sqlite.prepare('SELECT reserved FROM surplus_lots WHERE id=?').get(lot.id)).toMatchObject({reserved:4});
+});
 it('reserves other-agency stock using the selected catalog variant for a request alias',async()=>{
  const {db,sqlite}=surplusDb();const admin=getDemoUser('admin');
  const lot=await ensureSurplusLot(db,11,{formulaName:'Kate Farms Pediatric Std 1.2',form:'ready-to-feed',flavor:'Vanilla',expirationDate:'2027-12-23'});
@@ -62,6 +73,19 @@ it('reserves other-agency stock using the selected catalog variant for a request
  const saved=await authorizeRequestTransfer(db,request,[row],0,admin);
  expect(saved.shipments?.[0]).toMatchObject({transferId:expect.any(String),transferQuantity:6});
  expect(sqlite.prepare('SELECT reserved,on_hand FROM surplus_lots WHERE id=?').get(lot.id)).toMatchObject({reserved:6,on_hand:24});
+});
+it('reserves Other Agency Transfer stock using the uniquely selected authorization flavor',async()=>{
+ const {db,sqlite}=surplusDb();const admin=getDemoUser('admin');
+ const lot=await ensureSurplusLot(db,11,{formulaName:'Boost Kid Essentials 1.0',form:'ready-to-feed',flavor:'Vanilla',expirationDate:'2027-12-23'});
+ await executeSurplusCommand(db,admin,{kind:'reconcile',operationId:'selected-vanilla-transfer-stock',lotId:lot.id,quantity:24,expectedVersion:0,reason:'Verified count'});
+ sqlite.prepare("UPDATE products SET name=?,form='ready-to-feed',flavor='Vanilla',active=1 WHERE product_code=?").run('Boost Kid Essentials 1.0','boost-transfer-vanilla');
+ if(!sqlite.prepare('SELECT 1 FROM products WHERE product_code=?').get('boost-transfer-vanilla'))sqlite.prepare("INSERT INTO products(product_id,product_code,name,form,category,active,flavor) VALUES('boost-transfer','boost-transfer-vanilla','Boost Kid Essentials 1.0','ready-to-feed','standard',1,'Vanilla')").run();
+ const request=await ensureSubmittedRequest(db,{id:1000014,submissionId:'selected-vanilla-transfer',agencyId:10,agencyMemberId:100,participantName:'Participant',productName:'Boost Kid Essentials 1.0',productForm:'ready-to-feed',requestedFormulas:[{productName:'Boost Kid Essentials 1.0',productForm:'ready-to-feed',flavor:'Chocolate',ouncesPrescribed:8}],formulaAuthorizations:[{productName:'Boost Kid Essentials 1.0',productForm:'ready-to-feed',flavor:'Vanilla',productCode:'boost-transfer-vanilla',benefitIssuances:[{month:'2026-12',quantity:12}]}],status:'in_progress'});
+ const {shipmentFormulaOptions}=await import('../shared/shipmentFormulas');
+ const row={shipmentSource:'agency' as const,sourceAgencyId:11,sourceLotId:lot.id,shipmentFormula:shipmentFormulaOptions(request)[0],unitsPerCase:6,casesShipped:1,looseUnitsShipped:0,unitsToTransfer:6,eta:'',carrier:'gso' as const,trackingNumbers:[]};
+ const saved=await authorizeRequestTransfer(db,request,[row],0,admin);
+ expect(saved.shipments?.[0]).toMatchObject({transferId:expect.any(String),transferQuantity:6,shipmentFormula:{flavor:'Vanilla'}});
+ expect(sqlite.prepare('SELECT reserved FROM surplus_lots WHERE id=?').get(lot.id)).toMatchObject({reserved:6});
 });
 it('assigns a local surplus lot named for the selected catalog product when the request has an alias',async()=>{
  const {db,sqlite}=surplusDb();const admin=getDemoUser('admin');

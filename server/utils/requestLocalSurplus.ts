@@ -26,9 +26,9 @@ export async function syncRequestLocalSurplus(db:D1Database,request:RequestRecor
   const requested=requestFormulas(request)[index];const formulaName=requested?.otherFormulaName||requested?.productName||auth.productName;
   const catalogProduct=auth.productCode?await db.prepare('SELECT id,product_id AS productId,product_code AS productCode,name,form,category,flavor,formula_description AS formulaDescription,coverage FROM products WHERE product_code=? AND active=1').bind(auth.productCode).first<any>():null;
   if(catalogProduct)catalogProduct.coverage=JSON.parse(catalogProduct.coverage||'[]');
-  const catalogMatchesRequest=!!catalogProduct&&candidateProducts([catalogProduct],{name:formulaName,form:requested?.productForm,flavor:requested?.flavor}).length>0;
-  const expectedName=catalogMatchesRequest?catalogProduct.name:formulaName;
-  const expectedFlavor=requested?.flavor||auth.flavor||(catalogMatchesRequest?catalogProduct?.flavor:'');
+  const catalogMatchesFormula=!!catalogProduct&&candidateProducts([catalogProduct],{name:formulaName,form:requested?.productForm}).length>0;
+  const expectedName=catalogMatchesFormula?catalogProduct.name:formulaName;
+  const expectedFlavor=catalogMatchesFormula?catalogProduct?.flavor:requested?.flavor||auth.flavor;
   if(!lot||lot.agency_id!==request.agencyId||normalized(expectedName)!==normalized(lot.formula_name)||auth.productForm!==lot.form||normalizedFlavor(expectedFlavor)!==normalizedFlavor(lot.flavor))conflict('Select a matching surplus lot from the requesting Local Agency.',400);
   const existing=old.find((row:any)=>row.formula_index===index&&row.lot_id===allocation.lotId);
   if(lot.expiration_date<localDate()||lot.expired_units>0)conflict('Expired inventory cannot be assigned.',400);

@@ -19,7 +19,7 @@ export function shipmentFormulaOptions(request:Partial<RequestRecord>):ShipmentF
   : indexed&&matchesRequestedFormula(indexed)?indexed:request.formulaAuthorizations?.find(matchesRequestedFormula)):undefined;
  const selected=authorization&&(authorization.productName??'').trim().toLowerCase()===requestedProductName.toLowerCase()&&authorization.productForm===f.productForm?authorization:undefined;
  const productName=requestedName;
- const flavor=f.flavor||selected?.flavor;
+ const flavor=selected?.productCode&&selected.flavor?selected.flavor:f.flavor||selected?.flavor;
  return {productName,productForm:f.productForm,...(flavor?{flavor}:{})};
 });}
 function resolveShipmentFormulaAlias(request:Partial<RequestRecord>,options:ShipmentFormula[],row:ShipmentFormula):ShipmentFormula|undefined {

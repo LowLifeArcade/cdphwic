@@ -66,3 +66,16 @@ it('updates one saved On Hand allocation without including unsaved edits from an
  expect(updated[1]).toEqual(saved[1]);
  expect(saved[0]!.localSurplusAllocations).toEqual([{lotId:'local-a',units:12}]);
 });
+
+it('keeps a uniquely indexed authorization when its selected catalog flavor differs from the request flavor',()=>{
+ const requested={productName:'First',productForm:'powder' as const,flavor:'Chocolate'};
+ const saved={...request,requestedFormulas:[requested],formulaAuthorizations:[{productName:'First',productForm:'powder' as const,flavor:'Vanilla',productCode:'first-vanilla',approvedCases:2,localSurplusAllocations:[{lotId:'vanilla-lot',units:6}],benefitIssuances:[{month:'2026-09',quantity:6}]}]};
+ expect(formulaAuthorizations(saved)[0]).toMatchObject({flavor:'Vanilla',productCode:'first-vanilla',approvedCases:2,localSurplusAllocations:[{lotId:'vanilla-lot',units:6}]});
+});
+it('still matches repeated same-name formulas by their exact flavor when rows move',()=>{
+ const saved={...request,requestedFormulas:[{productName:'First',productForm:'powder' as const,flavor:'Vanilla'},{productName:'First',productForm:'powder' as const,flavor:'Chocolate'}],formulaAuthorizations:[
+  {productName:'First',productForm:'powder' as const,flavor:'Vanilla',productCode:'first-vanilla',benefitIssuances:[{month:'2026-09',quantity:10}]},
+  {productName:'First',productForm:'powder' as const,flavor:'Chocolate',productCode:'first-chocolate',benefitIssuances:[{month:'2026-10',quantity:20}]},
+ ]};
+ expect(formulaAuthorizations(saved).map(row=>row.productCode)).toEqual(['first-vanilla','first-chocolate']);
+});
