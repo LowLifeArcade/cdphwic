@@ -2,9 +2,11 @@ import {unitLabel} from './quantityLabels';
 import type {RequestRecord} from './domain';
 import type {SurplusLot,SurplusTransfer} from './surplus';
 import {localDate,daysRemaining,normalizeVariantText,surplusProductPackaging} from './surplus';
-import {shipmentFormulaOptions} from './shipmentFormulas';
+import {resolveShipmentFormula} from './shipmentFormulas';
 import type {ProductRecord} from './domain';
 import type {RequestShipment} from './requestShipments';
+const formKey=(value:string)=>normalizeVariantText(value).replace(/[^a-z]/g,'').replace('liquidconcentrate','concentrate');
+const flavorKey=(value:string|undefined)=>{const key=normalizeVariantText(value??'');return key==='unflavored'?'':key;};
 export interface RequestAgencyTransfer extends SurplusTransfer {
  request_id:number;units_per_case:number;eta?:string;carrier?:string;destination_shipping?:string;received_units?:number;damaged_units?:number;
 }
@@ -12,16 +14,14 @@ export function transferLotFormulaLabel(lot:{formulaName:string;form:string}){
  const form=lot.form==='ready-to-feed'?'RTF':lot.form==='powder'?'PWD':lot.form==='concentrate'?'CONC':lot.form;
  return `${lot.formulaName} ${form}`.trim();
 }
-const formKey=(value:string)=>normalizeVariantText(value).replace(/[^a-z]/g,'').replace('liquidconcentrate','concentrate');
-const flavorKey=(value:string|undefined)=>{const key=normalizeVariantText(value??'');return key==='unflavored'?'':key;};
 export function surplusShipmentDraft(request:Partial<RequestRecord>,lot:SurplusLot,products:ProductRecord[]):RequestShipment|undefined {
  if(request.status==='incomplete'||request.status==='denied'||!matchingTransferLot(request,lot)||daysRemaining(lot.expirationDate,localDate())<=60||lot.expiredUnits>0||lot.onHand<=lot.reserved)return;
- const formula=shipmentFormulaOptions(request).find(f=>normalizeVariantText(f.productName)===normalizeVariantText(lot.formulaName)&&formKey(f.productForm??'')===formKey(lot.form)&&normalizeVariantText(f.flavor??'')===normalizeVariantText(lot.flavor));
+ const formula=resolveShipmentFormula(request,{transferFormulaName:lot.formulaName,transferForm:lot.form as import('./domain').ProductForm,transferFlavor:lot.flavor});
  if(!formula)return;
  return {shipmentSource:'agency',sourceAgencyId:lot.agencyId,sourceClinicId:lot.clinicId,sourceClinicName:lot.clinicName,sourceClinicAddress:lot.clinicAddress,sourceLotId:lot.id,shipmentFormula:{...formula},unitsPerCase:transferCatalogUnitsPerCase(lot,products),casesShipped:0,looseUnitsShipped:0,eta:'',carrier:'gso',trackingNumbers:[]};
 }
 export function matchingTransferLot(request:Partial<RequestRecord>,lot:SurplusLot):boolean{
- return lot.agencyId!==request.agencyId && shipmentFormulaOptions(request).some(formula=>normalizeVariantText(formula.productName)===normalizeVariantText(lot.formulaName)&&formKey(formula.productForm??'')===formKey(lot.form)&&flavorKey(formula.flavor)===flavorKey(lot.flavor));
+ return lot.agencyId!==request.agencyId && !!resolveShipmentFormula(request,{transferFormulaName:lot.formulaName,transferForm:lot.form as import('./domain').ProductForm,transferFlavor:lot.flavor});
 }
 
 export function matchingLocalSurplusLot(formula:import('./domain').RequestedFormula,lot:SurplusLot,agencyId:number,flavor= formula.flavor??'',catalogName?:string):boolean{

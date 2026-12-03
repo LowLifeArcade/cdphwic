@@ -1,5 +1,5 @@
 import type {RequestRecord} from './domain';
-import {shipmentFormulaKey,shipmentFormulaOptions,resolveShipmentFormula,type ShipmentFormula} from './shipmentFormulas';
+import {shipmentFormulaKey,shipmentFormulaOptions,resolveShipmentFormula,resolveShipmentFormulaChoice,type ShipmentFormula} from './shipmentFormulas';
 import {requestShipments} from './requestShipments';
 import {shipmentDispatched} from './shipmentReceipts';
 import {fulfillmentProgress,hasSplitOrderAllocation} from './fulfillmentAllocations';
@@ -8,7 +8,7 @@ export interface FormulaOrder extends ShipmentFormula {specialOrder:boolean;stan
 export function formulaOrders(request:Partial<RequestRecord>):FormulaOrder[]{
     return shipmentFormulaOptions(request).map(formula=>{
         const authorization=request.formulaAuthorizations?.find(row=>shipmentFormulaKey(row)===shipmentFormulaKey(formula));
-        const legacy=request.formulaOrders?.length?request.formulaOrders.find(row=>shipmentFormulaKey(row)===shipmentFormulaKey(formula))?.specialOrder===true:request.specialOrder===true;
+        const legacy=request.formulaOrders?.length?request.formulaOrders.find(row=>shipmentFormulaKey(resolveShipmentFormulaChoice(request,row)??row)===shipmentFormulaKey(formula))?.specialOrder===true:request.specialOrder===true;
         const allocated=authorization?.standardCases!==undefined||authorization?.specialOrderCases!==undefined;
         const specialOrder=allocated?(authorization?.specialOrderCases??0)>0:legacy;
         return {...formula,...(allocated?{standardCases:authorization?.standardCases,specialOrderCases:authorization?.specialOrderCases}:{}),specialOrder};
@@ -25,7 +25,7 @@ export function validateFormulaOrders(request:Partial<RequestRecord>,rows:Formul
     const keys=new Set<string>();
     for(const row of rows){
         if(!row || typeof row.productName!=='string' || typeof row.specialOrder!=='boolean' || (row.flavor!==undefined&&typeof row.flavor!=='string'))return 'Select a valid formula order type.';
-        const key=shipmentFormulaKey(row);
+        const key=shipmentFormulaKey(resolveShipmentFormulaChoice(request,row));
         if(!expected.includes(key)||keys.has(key))return 'Order types must match each requested formula exactly once.';
         keys.add(key);
     }

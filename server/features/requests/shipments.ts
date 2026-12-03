@@ -96,7 +96,7 @@ export async function updateSubmittedRequest(
                 (old.etaSentAt || old.receivedAt || old.receiptConfirmed || old.issue || old.deletedIssues?.length)
             )
         ) {
-            requireShipmentFormula(previous, row);
+            row.shipmentFormula = requireShipmentFormula(previous, row);
         }
     }
     if (incomingPlans && Array.isArray(incomingPlans)) {

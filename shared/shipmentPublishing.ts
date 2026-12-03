@@ -37,7 +37,7 @@ export function withoutShipmentDrafts<T extends Partial<RequestRecord>>(request:
   if(published?.etaSentAt)continue;
   const formulaKey=shipmentFormulaKey(resolveShipmentFormula(request,row));
   if(!formulaKey)continue;
-  const unitsPerCase=row.unitsPerCase??request.formulaAuthorizations?.find(authorization=>shipmentFormulaKey({productName:authorization.formulaName||authorization.productName,productForm:authorization.productForm,flavor:authorization.flavor})===formulaKey)?.unitsPerCase;
+  const unitsPerCase=row.unitsPerCase??request.formulaAuthorizations?.find(authorization=>shipmentFormulaKey(authorization)===formulaKey)?.unitsPerCase;
   if(row.casesShipped>0&&!validUnitSize(unitsPerCase))continue;
   const cases=row.casesShipped,looseUnits=row.looseUnitsShipped??0,units=cases*(unitsPerCase??0)+looseUnits;
   const current=pendingSpecialOrders.get(formulaKey);

@@ -6,10 +6,7 @@ import {validUnitSize} from './shipmentQuantities';
 import {isMcKessonDistributorName} from './distributors';
 
 function supplyFormulaKey(authorization: FormulaAuthorization) {
-    return shipmentFormulaKey({
-        ...authorization,
-        productName: authorization.formulaName || authorization.productName,
-    });
+    return shipmentFormulaKey(authorization);
 }
 
 /** Approved supply excludes replacements, which restore an existing allocation. */

@@ -29,6 +29,44 @@ it('keeps same-name formula authorizations paired by request row when requested 
  expect(shipmentFormulaOptions(sameName).map(row=>row.flavor)).toEqual(['Vanilla','Chocolate']);
  expect(validateFormulaOrders(sameName,formulaOrders(sameName))).toBe('');
 });
+it('keeps shipment identity on the requested formula while resolving its selected catalog alias',()=>{
+ const aliasRequest={
+  requestedFormulas:[{productName:'Kate Farms Pediatric Std 1.2 Cal',productForm:'ready-to-feed' as const,ouncesPrescribed:8,flavor:'Chocolate'}],
+  formulaAuthorizations:[{productName:'Kate Farms Pediatric Std 1.2 Cal',formulaName:'Kate Farms Pediatric Std 1.2',productForm:'ready-to-feed' as const,flavor:'Chocolate',benefitIssuances:[]}],
+ } as RequestRecord;
+ const selected=shipmentFormulaOptions(aliasRequest)[0]!;
+ expect(selected).toMatchObject({productName:'Kate Farms Pediatric Std 1.2 Cal',productForm:'ready-to-feed',flavor:'Chocolate'});
+ expect(resolveShipmentFormula(aliasRequest,{shipmentFormula:{productName:'Kate Farms Pediatric Std 1.2',productForm:'ready-to-feed',flavor:'Chocolate'}})).toEqual(selected);
+ expect(resolveShipmentFormula(aliasRequest,{transferFormulaName:'Kate Farms Pediatric Std 1.2',transferForm:'ready-to-feed',transferFlavor:'Chocolate'})).toEqual(selected);
+ expect(resolveShipmentFormula({...aliasRequest,formulaAuthorizations:[{...aliasRequest.formulaAuthorizations![0]!,formulaName:undefined}]},{shipmentFormula:{productName:'Kate Farms Pediatric Std 1.2',productForm:'ready-to-feed',flavor:'Chocolate'}})).toEqual(selected);
+ const oldOrder={productName:'Kate Farms Pediatric Std 1.2',productForm:'ready-to-feed' as const,flavor:'Chocolate',specialOrder:true};
+ expect(formulaOrders({...aliasRequest,formulaOrders:[oldOrder]})).toMatchObject([{specialOrder:true}]);
+ expect(validateFormulaOrders(aliasRequest,[{...oldOrder,specialOrder:false}])).toBe('');
+});
+it('does not guess when one catalog alias could refer to multiple requested formulas',()=>{
+ const ambiguous={requestedFormulas:[
+  {productName:'Kate Farms Pediatric Std 1.2',productForm:'ready-to-feed' as const,ouncesPrescribed:8,flavor:'Chocolate'},
+  {productName:'Kate Farms Pediatric Std 1.2 Cal',productForm:'ready-to-feed' as const,ouncesPrescribed:8,flavor:'Chocolate'},
+ ]} as RequestRecord;
+ expect(resolveShipmentFormula(ambiguous,{shipmentFormula:{productName:'Kate Farms Pediatric Standard 1.2 Calories',productForm:'ready-to-feed',flavor:'Chocolate'}})).toBeUndefined();
+});
+it('normalizes existing catalog-alias plans when another distributor order is saved',async()=>{
+ const {surplusDb}=await import('./helpers/surplusDb');
+ const {ensureSubmittedRequest,updateSubmittedRequest}=await import('../server/utils/submittedRequests');
+ const {db}=surplusDb();
+ const aliasRequest={
+  id:9967,submissionId:'shipment-formula-catalog-alias',agencyId:10,agencyMemberId:100,participantName:'Example',status:'in_progress' as const,
+  productName:'Kate Farms Pediatric Std 1.2 Cal',productForm:'ready-to-feed' as const,
+  requestedFormulas:[{productName:'Kate Farms Pediatric Std 1.2 Cal',productForm:'ready-to-feed' as const,ouncesPrescribed:8,flavor:'Chocolate'}],
+  formulaAuthorizations:[{productName:'Kate Farms Pediatric Std 1.2 Cal',productForm:'ready-to-feed' as const,flavor:'Chocolate',benefitIssuances:[]}],
+ } as RequestRecord;
+ const previous=await ensureSubmittedRequest(db,aliasRequest);
+ const canonical=shipmentFormulaOptions(previous)[0]!;
+ const existing={eta:'',casesShipped:5,unitsPerCase:12,carrier:'fedex' as const,trackingNumbers:[],shipmentSource:'distributor' as const,supplier:'McKesson',shipmentFormula:{productName:'Kate Farms Pediatric Std 1.2',productForm:'ready-to-feed' as const,flavor:'Chocolate'}};
+ const added={...existing,supplier:'Star Medical',shipmentFormula:canonical};
+ const saved=await updateSubmittedRequest(db,previous,{shipmentDrafts:[existing,added]});
+ expect(saved.shipmentDrafts?.map(row=>row.shipmentFormula)).toEqual([canonical,canonical]);
+});
 it('persists the chosen formula when sending ETA and prevents retargeting sent shipments',async()=>{
  const {surplusDb}=await import('./helpers/surplusDb');
  const {ensureSubmittedRequest,updateSubmittedRequest}=await import('../server/utils/submittedRequests');

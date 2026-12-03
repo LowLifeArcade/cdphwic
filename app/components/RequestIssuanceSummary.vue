@@ -11,7 +11,7 @@ const emit=defineEmits<{recordIssue:[command:{formulaIndex:number;month:string;u
 const authorizations=computed(()=>formulaAuthorizations(props.request));
 const supplies=computed(()=>authorizations.value.map(row=>{
     const supply=issuanceSupplySources(props.request,row);
-    const formulaKey=shipmentFormulaKey({...row,productName:row.formulaName||row.productName});
+    const formulaKey=shipmentFormulaKey(row);
     const pendingRows=(props.request.pendingSpecialOrders??[]).filter(order=>order.formulaKey===formulaKey).map((order,index)=>({key:`pending-special-order-${index}`,kind:'distributor' as const,label:'Pending Special Order',units:order.units,cases:order.cases,looseUnits:order.looseUnits,unitsPerCase:order.unitsPerCase,pending:false,specialOrder:true,stage:'planned' as const}));
     return {...supply,rows:[...supply.rows.filter(source=>source.kind!=='surplus'),...pendingRows,...supply.rows.filter(source=>source.kind==='surplus')],pending:Math.max(0,supply.pending-pendingRows.reduce((total,order)=>total+order.units,0))};
 }));
