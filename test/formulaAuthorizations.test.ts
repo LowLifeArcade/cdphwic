@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {formulaAuthorizations,formatIssuanceMonth,validateFormulaAuthorizations} from '../shared/formulaAuthorizations';
+import {formulaAuthorizations,formatIssuanceMonth,updateFormulaLocalSurplusAllocation,validateFormulaAuthorizations} from '../shared/formulaAuthorizations';
 import type {RequestRecord} from '../shared/domain';
 const request={productName:'First',productForm:'powder',approvedCases:4,benefitIssuances:[{month:'2026-09',quantity:12}],requestedFormulas:[{productName:'First',productForm:'powder'},{productName:'Second',productForm:'ready-to-feed'}]} as RequestRecord;
 it('keeps legacy issuance with the first formula and starts the second separately',()=>{
@@ -53,4 +53,16 @@ it('requires standard and special-order cases to equal approved cases',()=>{
  expect(validateFormulaAuthorizations(rows)).toEqual([]);
  rows[0]!.specialOrderCases=1;
  expect(validateFormulaAuthorizations(rows).join(' ')).toContain('Standard and Special Order cases must equal Approved Cases');
+});
+
+it('updates one saved On Hand allocation without including unsaved edits from another formula',()=>{
+ const saved=formulaAuthorizations({...request,formulaAuthorizations:[
+  {...formulaAuthorizations(request)[0]!,approvedCases:4,localSurplusAllocations:[{lotId:'local-a',units:12}]},
+  {...formulaAuthorizations(request)[1]!,approvedCases:2,localSurplusAllocations:[{lotId:'local-b',units:6}]},
+ ]});
+ const updated=updateFormulaLocalSurplusAllocation(saved,0,'local-a',0);
+ expect(updated[0]!.localSurplusAllocations).toBeUndefined();
+ expect(updated[0]!.benefitIssuances).toEqual(saved[0]!.benefitIssuances);
+ expect(updated[1]).toEqual(saved[1]);
+ expect(saved[0]!.localSurplusAllocations).toEqual([{lotId:'local-a',units:12}]);
 });

@@ -28,6 +28,14 @@ export function formulaAuthorizations(request:Partial<RequestRecord>):FormulaAut
   return {productName:formula.productName,productForm:formula.productForm,flavor:formula.flavor??source.flavor,formulaName:source.formulaName,productCode:source.productCode,unitsPerCase:source.unitsPerCase,yield:source.yield,totalUnitsIssued,unitsToOrder:restoreLegacyIssuance?Math.max(0,totalUnitsIssued-assignedUnits):source.unitsToOrder??Math.max(0,totalUnitsIssued-assignedUnits),localSurplusAllocations,localSurplusIssued:source.localSurplusIssued?.map(row=>({...row})),approvedCases,standardCases:restoreLegacyIssuance&&approvedCases!==undefined?(specialOrder?0:approvedCases):source.standardCases??(approvedCases===undefined?undefined:specialOrder?0:approvedCases),specialOrderCases:restoreLegacyIssuance&&approvedCases!==undefined?(specialOrder?approvedCases:0):source.specialOrderCases??(approvedCases===undefined?undefined:specialOrder?approvedCases:0),approvedMonths,agencyUnitsOnHand:source.agencyUnitsOnHand,agencyUnitsOnHandUnit:source.agencyUnitsOnHandUnit??'units',expectedSurplus:source.expectedSurplus,expectedSurplusUnit:source.expectedSurplusUnit??'units',benefitIssuances};
  });
 }
+export function updateFormulaLocalSurplusAllocation(rows:FormulaAuthorization[],formulaIndex:number,lotId:string,units:number):FormulaAuthorization[]{
+ return rows.map((authorization,index)=>{
+  if(index!==formulaIndex)return authorization;
+  const allocations=(authorization.localSurplusAllocations??[]).filter(row=>row.lotId!==lotId);
+  if(units>0)allocations.push({lotId,units});
+  return {...authorization,localSurplusAllocations:allocations.length?allocations:undefined};
+ });
+}
 export function formatIssuanceMonth(value:string){const [year,month]=value.split('-').map(Number);return year&&month>=1&&month<=12?`${['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][month-1]} ${year}`:value;}
 export function validateFormulaAuthorizations(rows:FormulaAuthorization[]):string[]{
  if(!Array.isArray(rows)||rows.length<1||rows.length>2)return ['Provide issuance for one or two formulas.'];

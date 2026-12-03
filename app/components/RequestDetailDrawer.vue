@@ -16,7 +16,7 @@ import {clinicStreetAddressLines,type ClinicRecord,blankClinicAddress,validateSh
 const vTrackingSize:Directive<HTMLTextAreaElement>={mounted:fitTrackingNumbers,updated:fitTrackingNumbers};
 function fitTrackingNumbers(input:HTMLTextAreaElement){input.style.height='auto';input.style.height=`${input.scrollHeight+input.offsetHeight-input.clientHeight}px`;}
 import {formulaOrders,allFormulasSpecialOrder,hasSpecialOrder} from '~/../shared/formulaOrders';
-import {formulaAuthorizations,formatIssuanceMonth,validateFormulaAuthorizations,type FormulaAuthorization} from '~/../shared/formulaAuthorizations';
+import {formulaAuthorizations,formatIssuanceMonth,updateFormulaLocalSurplusAllocation,validateFormulaAuthorizations,type FormulaAuthorization} from '~/../shared/formulaAuthorizations';
 import {transferAuthorizationError,transferEntryQuantity,transferCatalogUnitsPerCase,matchingTransferLot,matchingLocalSurplusLot,surplusShipmentDraft} from '~/../shared/requestTransfers';
 import {localDate,daysRemaining,surplusLotFormulaDescription,type SurplusLot} from '~/../shared/surplus';
 import {canDeleteShipment,storedShipmentRows} from '~/../shared/shipmentDeletion';
@@ -250,7 +250,7 @@ async function reserveShipmentTransfer(index:number){
     syncTransferQuantity(row);
     const validation=transferStock.value?transferAuthorizationError(shipmentRequest(row),row,transferStock.value.lots):'Surplus inventory is not available yet. Please try again.';
     if(validation){transferAuthorizationMessage.value=validation;return;}
-    await save({shipmentDrafts:draft.shipments,reserveTransferIndex:index});
+    await save({shipmentDrafts:draft.shipments,reserveTransferIndex:index},updated=>{draft.shipments=staffShipmentRows(updated);});
     if(error.value){transferAuthorizationMessage.value=error.value;return;}
     transferAuthorizationIndex.value=null;await refreshTransferStock();
 }
@@ -268,7 +268,9 @@ async function clearIssuanceTransfer(index:number){
  const row=draft.shipments?.[index];if(!row)return;
  if(!row.transferId){draft.shipments?.splice(index,1);return;}
  if(row.transferStatus!=='reserved')return;
- await save({deleteShipmentIndex:index});
+ const shipmentRows=(draft.shipments??staffShipmentRows(props.request!)).map(shipment=>({...shipment,trackingNumbers:[...shipment.trackingNumbers]}));
+ const shipmentId=row.shipmentId;
+ await save({deleteShipmentIndex:index,deleteShipmentId:shipmentId},()=>{draft.shipments=removeShipmentDraftRow(shipmentRows,index,shipmentId);});
  if(error.value){issuanceTransferMessage.value=error.value;return;}
  await refreshTransferStock();
 }
@@ -280,8 +282,6 @@ async function reserveIssuanceTransfer(index:number){
  if(index>publishedCount){rows.splice(index,1);rows.splice(publishedCount,0,row);index=publishedCount;}
  const validation=transferStock.value?transferAuthorizationError(shipmentRequest(row),row,transferStock.value.lots):'Surplus inventory is not available yet.';
  if(validation){issuanceTransferMessage.value=validation;return;}
- await saveStaffFields(false);
- if(error.value){issuanceTransferMessage.value=error.value;return;}
  draft.shipments=rows;
  await reserveShipmentTransfer(index);
  issuanceTransferMessage.value=transferAuthorizationMessage.value||error.value;
@@ -294,7 +294,18 @@ const { authorizationProduct, authorizationUnitsPerCase, assignedUnits, setLocal
 function savedLocalSurplusUnits(index:number,lotId:string){return props.request?formulaAuthorizations(props.request)[index]?.localSurplusAllocations?.find(row=>row.lotId===lotId)?.units??0:0;}
 function savedLocalSurplusTotal(index:number){return props.request?(formulaAuthorizations(props.request)[index]?.localSurplusAllocations??[]).reduce((total,row)=>total+row.units,0):0;}
 function assignedLocalSurplusUnits(authorization:FormulaAuthorization,lotId:string){return authorization.localSurplusAllocations?.find(row=>row.lotId===lotId)?.units??0;}
-async function clearAndReleaseLocalSurplus(authorization:FormulaAuthorization,lotId:string){setLocalSurplusAllocation(authorization,lotId,0);await saveStaffFields(false);}
+async function saveLocalSurplusAllocation(formulaIndex:number,lotId:string,units:number){
+ if(!props.request)return;
+ const authorizations=updateFormulaLocalSurplusAllocation(formulaAuthorizations(props.request),formulaIndex,lotId,units);
+ await save({formulaAuthorizations:authorizations},()=>{});
+ if(!error.value)await refreshTransferStock();
+}
+async function clearAndReleaseLocalSurplus(authorization:FormulaAuthorization,lotId:string){
+ const formulaIndex=draft.formulaAuthorizations?.indexOf(authorization)??-1;
+ if(formulaIndex<0||savedLocalSurplusUnits(formulaIndex,lotId)<=0)return;
+ await saveLocalSurplusAllocation(formulaIndex,lotId,0);
+ if(!error.value)setLocalSurplusAllocation(authorization,lotId,0);
+}
 function localSurplusAvailable(lot:SurplusLot,index:number){return Math.max(0,lot.onHand-lot.reserved+savedLocalSurplusUnits(index,lot.id));}
 function localAgencySurplusLots(authorization:FormulaAuthorization,index:number){const formula=requestFormulas(props.request??{})[index];if(!formula||!props.request)return [];const catalogProduct=props.products?.find(product=>product.productCode===authorization.productCode);const name=catalogProduct?.name||formula.otherFormulaName||formula.productName;const flavor=catalogProduct?.flavor||formula.flavor||authorization.flavor||'';return (transferStock.value?.lots??[]).filter(lot=>matchingLocalSurplusLot(formula,lot,props.request!.agencyId,flavor,name)&&daysRemaining(lot.expirationDate,localDate())>60&&!lot.expiredUnits&&(lot.onHand>lot.reserved||savedLocalSurplusUnits(index,lot.id)>0));}
 
@@ -959,7 +970,7 @@ async function saveAgencyUpdate() {
                         <div class="surplus-lot-info"><strong>{{surplusLotFormulaDescription(lot, products ?? [])}}</strong><small>{{lot.clinicName||'Clinic not specified'}}</small><small>Exp {{formatDisplayDate(lot.expirationDate)}}</small><span>{{lot.onHand-lot.reserved}} {{unitLabel(lot.onHand-lot.reserved)}} available</span></div>
                         <div class="local-surplus-assign-control">
                             <label class="field-label local-surplus-assign-field"><span>Assign<br />Units</span><input class="form-input" type="number" inputmode="numeric" min="0" :max="localSurplusAvailable(lot,formulaIndex)" :value="authorization.localSurplusAllocations?.find(row=>row.lotId===lot.id)?.units??0" :aria-label="`Units to assign from ${lot.clinicName||'clinic'}, expires ${lot.expirationDate}`" @input="setLocalSurplusAllocation(authorization,lot.id,Math.min(Number(($event.target as HTMLInputElement).value)||0,localSurplusAvailable(lot,formulaIndex)))" /></label>
-                            <button v-if="assignedLocalSurplusUnits(authorization,lot.id)>0 && assignedLocalSurplusUnits(authorization,lot.id)!==savedLocalSurplusUnits(formulaIndex,lot.id)" class="button button-secondary local-surplus-reserve" type="button" :disabled="saving" @click="saveStaffFields(false)">Reserve Stock</button>
+                            <button v-if="assignedLocalSurplusUnits(authorization,lot.id)>0 && assignedLocalSurplusUnits(authorization,lot.id)!==savedLocalSurplusUnits(formulaIndex,lot.id)" class="button button-secondary local-surplus-reserve" type="button" :disabled="saving" @click="saveLocalSurplusAllocation(formulaIndex,lot.id,assignedLocalSurplusUnits(authorization,lot.id))">Reserve Stock</button>
                             <button v-if="authorization.localSurplusAllocations?.some(row=>row.lotId===lot.id&&row.units>0)" class="text-button local-surplus-clear" type="button" :disabled="saving" @click="clearAndReleaseLocalSurplus(authorization,lot.id)">Clear</button>
                         </div>
                     </div>
