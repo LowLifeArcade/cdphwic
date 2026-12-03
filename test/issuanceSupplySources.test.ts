@@ -24,6 +24,12 @@ it('counts published shipments persisted with a null replacement reference',()=>
  expect(result.rows).toContainEqual(expect.objectContaining({label:'Shipped from McKesson',units:4}));
  expect(remainingSupplyOrder(request,authorization).needed).toBe(12);
 });
+it('matches serialized shipment formula records to the approved formula',()=>{
+ const selected={productName:'EleCare Jr',productForm:'powder' as const,flavor:'',formulaName:'EleCare Jr',unitsPerCase:6,totalUnitsIssued:12,benefitIssuances:[]};
+ const shipment={...base,shipmentFormula:{productName:'EleCare Jr',productForm:'powder' as const},shipmentSource:'distributor' as const,supplier:'McKesson',casesShipped:1,unitsPerCase:6,etaSentAt:'now',dispatched:true,replacementFor:null as number|null};
+ const request={productName:'EleCare Jr',productForm:'powder' as const,requestedFormulas:[{productName:'EleCare Jr',productForm:'powder' as const,ouncesPrescribed:32,flavor:''}],formulaAuthorizations:[selected],shipments:[shipment]};
+ expect(issuanceSupplySources(request,selected).rows).toContainEqual(expect.objectContaining({label:'Shipped from McKesson',units:6}));
+});
 it('includes selected transfers only in the staff draft view',()=>{
  const request={...formula,shipments:[{...base,shipmentSource:'agency' as const,sourceLotId:'lot',sourceAgencyName:'Sonoma County',unitsToTransfer:1}]};
  expect(issuanceSupplySources(request,authorization).rows).toHaveLength(2);
