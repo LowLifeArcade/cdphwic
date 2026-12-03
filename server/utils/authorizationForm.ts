@@ -23,7 +23,8 @@ export async function createAuthorizationFormPdf(request:RequestRecord,agency?:A
   }return lines;
  };
  const section=(title:string)=>{ensure(42);y-=8;page.drawText(title,{x:42,y,size:11,font:bold,color:blue});y-=6;page.drawLine({start:{x:42,y},end:{x:570,y},thickness:.5,color:rgb(.78,.81,.85)});y-=13;};
- const authorizations=(request.formulaAuthorizations?.length?request.formulaAuthorizations:formulaAuthorizations(request)).map(authorization=>{
+ const sourceAuthorizations=request.formulaAuthorizations?.length?request.formulaAuthorizations:formulaAuthorizations(request);
+ const authorizations=sourceAuthorizations.map(authorization=>{
   const product=authorizationCatalogProduct(products,authorization);
   return {...authorization,productForm:product?.form && product.form !== 'other' ? product.form : authorization.productForm,flavor:product?.flavor ?? authorization.flavor,productCode:authorization.productCode??product?.productCode,unitsPerCase:authorization.unitsPerCase??product?.unitsPerCase,yield:authorization.yield??product?.yield};
  });
@@ -53,9 +54,9 @@ export async function createAuthorizationFormPdf(request:RequestRecord,agency?:A
  agencyContactLines.forEach((line,index)=>page.drawText(line,{x:headerRightEdge-regular.widthOfTextAtSize(line,8.5),y:headerTop-agencyNameLines.length*12-index*11,size:8.5,font:regular,color:muted}));
  y=headerTop-headerHeight-5;
  section('MONTHLY FORMULA ISSUANCE');
- for(const authorization of authorizations){
+ for(const [authorizationIndex,authorization] of authorizations.entries()){
   const issuances=authorization.benefitIssuances.filter(row=>row.month);
-  const supplyPlan=remainingSupplyOrder(request,authorization,authorization.unitsPerCase);
+  const supplyPlan=remainingSupplyOrder(request,sourceAuthorizations[authorizationIndex]??authorization,authorization.unitsPerCase);
   const supply=supplyPlan.supply;
   const projected=supplyPlanWithDistributorPreview(supplyPlan);
   const pendingDistributorRow=!supply.plannedUnits&&supplyPlan.cases&&supplyPlan.orderUnits!==undefined

@@ -67,10 +67,10 @@ it('includes received shipment quantities in the shipment confirmation copy',asy
 it('shows persisted original shipments in the supply plan and omits a false pending order',async()=>{
  const {PDFPage}=await import('pdf-lib');const {vi}=await import('vitest');const draw=vi.spyOn(PDFPage.prototype,'drawText');
  try{
-  await createAuthorizationFormPdf({...request,formulaAuthorizations:[{productName:'Nutramigen',formulaName:'Nutramigen',productForm:'powder',unitsPerCase:6,totalUnitsIssued:12,benefitIssuances:[{month:'2026-11',quantity:12}]}],shipments:[
+  await createAuthorizationFormPdf({...request,formulaAuthorizations:[{productName:'Nutramigen',formulaName:'Nutramigen',productForm:'powder',flavor:'',productCode:'001',unitsPerCase:6,totalUnitsIssued:12,benefitIssuances:[{month:'2026-11',quantity:12}]}],shipments:[
    {eta:'2026-11-10',casesShipped:1,unitsPerCase:6,carrier:'ups',trackingNumbers:[],shipmentSource:'distributor',supplier:'McKesson',etaSentAt:'2026-11-02',dispatched:true,receivedAt:'2026-11-12',replacementFor:null},
    {eta:'2026-11-10',casesShipped:1,unitsPerCase:6,carrier:'ups',trackingNumbers:[],shipmentSource:'distributor',supplier:'Star Medical',etaSentAt:'2026-11-02',dispatched:true,receivedAt:'2026-11-12',replacementFor:null},
-  ]},agency,rep);
+  ]},agency,rep,'authorization',[{id:1,productId:'001',productCode:'001',name:'Nutramigen',form:'powder',category:'standard',unitsPerCase:6,yield:65,flavor:'Vanilla',coverage:['wic']}]);
   const text=draw.mock.calls.map(call=>call[0]).join('\n');expect(text).toContain('Shipped from McKesson');expect(text).toContain('Shipped from Star Medical');expect(text).not.toContain('Pending Distributor Order');
  }finally{draw.mockRestore();}
 });
