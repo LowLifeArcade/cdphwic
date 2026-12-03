@@ -55,6 +55,10 @@ describe('request operations UI', () => {
         expect(drawer).toContain('await saveStaffFields(false)');
         expect(saveStaffFields).toContain('...(requireNextSteps?{nextSteps:draft.nextSteps}:{})');
     });
+    it('saves current formula issuance before publishing a shipment ETA',()=>{
+        const saveShipments=drawer.slice(drawer.indexOf('async function saveShipments('),drawer.indexOf('\nfunction applyShipmentIssueResult'));
+        expect(saveShipments).toMatch(/await saveStaffFields\(false\)[\s\S]*?draft\.shipments=shipmentRows[\s\S]*?sendEtaShipmentId/);
+    });
     it('shows request type and submitted date while keeping identifiers in the drawer', () => {
         expect(list).toContain('request.requestKind');
         expect(list).toContain('Submitted {{ formatDisplayDate(request.submissionDate) }}');

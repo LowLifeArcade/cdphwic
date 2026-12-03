@@ -731,14 +731,26 @@ async function saveShipments(index?: number) {
     const wasPublished=selected!==undefined && !!publishedShipmentForDraft(requestShipments(props.request??{}),selected,index!)?.etaSentAt;
     if(index===undefined){
         await save({shipmentDrafts:rows});
-    }else if(selected?.shipmentId){
-        await save({shipmentDrafts:rows,sendEtaShipmentId:selected.shipmentId});
     }else{
-        await save({shipmentDrafts:rows});
-        if(!error.value&&props.request?.id===requestId){
-            const savedSelection=draft.shipments?.[index];
-            if(!savedSelection?.shipmentId)error.value='Shipment could not be identified. Reload and try again.';
-            else await save({shipmentDrafts:draft.shipments,sendEtaShipmentId:savedSelection.shipmentId});
+        const shipmentRows=rows.map(row=>({...row,trackingNumbers:[...row.trackingNumbers]}));
+        await saveStaffFields(false);
+        if(props.request?.id!==requestId){sendingEtaIndex.value=null;return;}
+        if(error.value){
+            if(requestId!==undefined)showEtaSendError(requestId,index,error.value);
+            shippingSaveStatus.value='failed';
+            sendingEtaIndex.value=null;
+            return;
+        }
+        draft.shipments=shipmentRows;
+        if(selected?.shipmentId){
+            await save({shipmentDrafts:shipmentRows,sendEtaShipmentId:selected.shipmentId});
+        }else{
+            await save({shipmentDrafts:shipmentRows});
+            if(!error.value&&props.request?.id===requestId){
+                const savedSelection=draft.shipments?.[index];
+                if(!savedSelection?.shipmentId)error.value='Shipment could not be identified. Reload and try again.';
+                else await save({shipmentDrafts:draft.shipments,sendEtaShipmentId:savedSelection.shipmentId});
+            }
         }
     }
     if (error.value && index !== undefined && requestId !== undefined) showEtaSendError(requestId, index, error.value);
