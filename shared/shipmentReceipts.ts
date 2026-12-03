@@ -1,8 +1,8 @@
 import {shipmentFormulaKey} from './shipmentFormulas';
 import {shipmentQuantities,inputShipmentUnits,receiptQuantityKey,validUnitSize} from './shipmentQuantities';
 import type {RequestRecord} from './domain';
-import {requestShipments,type RequestShipment} from './requestShipments';
-export interface ShipmentReceiptSelection {index:number; key:string;catalogUnitsPerCase?:number;receivedCases?:number;receivedLooseUnits?:number;damagedCases?:number;damagedLooseUnits?:number;expectedReceipt?:string;expectedIssue?:string;issueNotes?:string}
+import {requestShipments,resolveShipmentCommandIndex,type RequestShipment} from './requestShipments';
+export interface ShipmentReceiptSelection {shipmentId?:string;index?:number; key:string;catalogUnitsPerCase?:number;receivedCases?:number;receivedLooseUnits?:number;damagedCases?:number;damagedLooseUnits?:number;expectedReceipt?:string;expectedIssue?:string;issueNotes?:string}
 export function shipmentReceiptKey(row:RequestShipment):string {
     return JSON.stringify([row.eta,row.carrier,row.casesShipped,row.trackingNumbers,row.etaSentAt ?? '',row.supplier ?? '',row.unitsPerCase ?? null,row.looseUnitsShipped??0,shipmentFormulaKey(row.shipmentFormula)]);
 }
@@ -32,8 +32,9 @@ export function confirmShipmentReceipts(request:RequestRecord,selections:Shipmen
     const fail=(message:string):never=>{throw Object.assign(new Error(message),{statusCode:409,statusMessage:message});};
     if (!Array.isArray(selections) || !selections.length) fail('Select at least one shipment to confirm.');
     const rows=requestShipments(request).map(row=>({...row,dispatched:shipmentDispatched(request,row)}));
-    for (const selection of selections) {
-        if (!selection || !Number.isSafeInteger(selection.index) || selection.index<0 || !rows[selection.index] || shipmentReceiptKey(rows[selection.index]!)!==selection.key) fail('A selected shipment has changed. Refresh and select it again.');
+    const normalized=selections.map(selection=>({...selection,index:resolveShipmentCommandIndex(rows,selection??{})}));
+    for (const selection of normalized) {
+        if (!selection || selection.index<0 || !rows[selection.index] || shipmentReceiptKey(rows[selection.index]!)!==selection.key) fail('A selected shipment has changed. Refresh and select it again.');
         const row=rows[selection.index]!;
         if (selection.expectedReceipt!==undefined && selection.expectedReceipt!==receiptQuantityKey(row)) fail('Receipt quantities have changed. Refresh before confirming.');
         if (selection.issueNotes!==undefined && (typeof selection.issueNotes!=='string'||selection.issueNotes.length>4000)) fail('Issue notes must be 4,000 characters or fewer.');
@@ -46,7 +47,7 @@ export function confirmShipmentReceipts(request:RequestRecord,selections:Shipmen
         if (damaged>units || units<existing.disposedUnits || damaged<existing.disposedDamagedUnits || units-existing.disposedUnits-Math.max(0,damaged-existing.disposedDamagedUnits)<0) fail('Received and damaged quantities must include all documented returns/destruction, without exceeding the received total.');
     }
     const shipments=rows.map((row,index)=>{
-        const selection=selections.find(s=>s.index===index);
+        const selection=normalized.find(s=>s.index===index);
         if (!selection) return row;
         const units=inputShipmentUnits(row,selection.receivedCases,selection.receivedLooseUnits ?? 0);
         const damaged=inputShipmentUnits(row,selection.damagedCases ?? 0,selection.damagedLooseUnits ?? 0);

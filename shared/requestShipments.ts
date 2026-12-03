@@ -1,5 +1,9 @@
 import type { RequestRecord } from './domain';
 export type RequestShipment = NonNullable<RequestRecord['shipments']>[number];
+export function resolveShipmentCommandIndex(rows:RequestShipment[],command:{shipmentId?:string;index?:number}) {
+    if(command.shipmentId!==undefined)return rows.findIndex(row=>row.shipmentId===command.shipmentId);
+    return Number.isSafeInteger(command.index)?command.index!:-1;
+}
 export const blankShipment = (): RequestShipment => ({eta:'',casesShipped:0,carrier:'fedex',trackingNumbers:[]});
 export function hasShipmentDetails(row:Partial<RequestShipment>):boolean {
     return !!(

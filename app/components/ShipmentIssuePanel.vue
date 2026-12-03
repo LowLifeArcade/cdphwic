@@ -5,7 +5,7 @@ import type {RequestShipment} from '~/../shared/requestShipments';
 import {shipmentReceiptKey} from '~/../shared/shipmentReceipts';
 import {activeShipmentIssue,shipmentIssueKey,type ShipmentIssueCommand,type ShipmentIssueType} from '~/../shared/shipmentIssues';
 import {formatEtaDate,submissionDateOnly} from '~/../shared/requestPresentation';
-const props=defineProps<{request:RequestRecord;shipment:RequestShipment;index:number;canReport:boolean;catalogUnitsPerCase?:number;disabled?:boolean;receiptEditing?:boolean}>();
+const props=defineProps<{request:RequestRecord;shipment:RequestShipment;shipmentId?:string;index:number;canReport:boolean;catalogUnitsPerCase?:number;disabled?:boolean;receiptEditing?:boolean}>();
 const emit=defineEmits<{updated:[request:RequestRecord]}>();
 const identity=useState<'admin'|'agency'|'internal'>('demo-identity',()=> 'admin');
 const editing=ref(false);
@@ -41,7 +41,7 @@ function startResponse() {
 }
 async function submitIssue(action:ShipmentIssueCommand['action']) {
     const requestId=props.request.id;
-    const command:ShipmentIssueCommand={index:props.index,key:(action==='report'||action==='update'||action==='respond'||action==='delete')?shipmentKey.value:shipmentReceiptKey(props.shipment),expectedIssue:(action==='report'||action==='update'||action==='respond'||action==='delete')?expectedIssue.value:shipmentIssueKey(props.shipment),action,...((action==='report'||action==='update')?{type:issueType.value,notes:notes.value}:action==='respond'?{notes:notes.value}:{})};
+    const command:ShipmentIssueCommand={...(props.shipmentId?{shipmentId:props.shipmentId}:{index:props.index}),key:(action==='report'||action==='update'||action==='respond'||action==='delete')?shipmentKey.value:shipmentReceiptKey(props.shipment),expectedIssue:(action==='report'||action==='update'||action==='respond'||action==='delete')?expectedIssue.value:shipmentIssueKey(props.shipment),action,...((action==='report'||action==='update')?{type:issueType.value,notes:notes.value}:action==='respond'?{notes:notes.value}:{})};
     saving.value=true;error.value='';feedback.value='';
     try {
         const result=await $fetch<{request:RequestRecord}>(`/api/requests/${requestId}`,{method:'PUT',headers:{'x-demo-user':identity.value},body:{shipmentIssue:command}});
@@ -63,7 +63,7 @@ async function submitIssue(action:ShipmentIssueCommand['action']) {
             <p v-if="shipment.issue.notes" class="issue-notes">{{shipment.issue.notes}}</p>
         </div>
         <ShipmentRequirementsPanel v-if="showDamageRequirements(identity,shipment,editing && !responding && issueType==='damaged')" :shipment="shipment" />
-        <ShipmentEvidencePanel v-if="shipment.issue" :request="request" :shipment="shipment" :index="index" :can-provide="canReport" @updated="record=>emit('updated',record)" />
+        <ShipmentEvidencePanel v-if="shipment.issue" :request="request" :shipment="shipment" :shipment-id="shipmentId" :index="index" :can-provide="canReport" @updated="record=>emit('updated',record)" />
         <div v-if="shipment.issue?.responses?.length" class="issue-responses">
             <div v-for="(response,responseIndex) in shipment.issue.responses" :key="responseIndex" class="issue-response">
                 <strong>{{response.senderType==='agency'?'Local Agency':'CDPH/WIC'}}</strong>

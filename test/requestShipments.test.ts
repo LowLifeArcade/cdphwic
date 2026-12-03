@@ -52,6 +52,26 @@ it('persists both shipment sets and rejects incomplete shipped records at the se
     expect((await submittedRequests(db,getDemoUser('admin')))[0]!.status).toBe('in_progress');
 });
 
+it('assigns stable IDs to new shipment drafts and retains them across edits', async () => {
+    const {surplusDb} = await import('./helpers/surplusDb');
+    const {ensureSubmittedRequest,updateSubmittedRequest} = await import('../server/utils/submittedRequests');
+    const {db} = surplusDb();
+    let request = await ensureSubmittedRequest(db,{id:9030,submissionId:'stable-shipment-ids',agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Example',status:'in_progress'});
+    request = await updateSubmittedRequest(db,request,{shipmentDrafts:[
+        {eta:'2026-11-02',casesShipped:2,carrier:'ups',trackingNumbers:['A']},
+        {eta:'',casesShipped:0,carrier:'fedex',trackingNumbers:[]},
+    ]});
+    const ids = request.shipmentDrafts?.map(row => row.shipmentId);
+    expect(ids).toHaveLength(2);
+    expect(ids?.every(id => typeof id === 'string' && id.length > 0)).toBe(true);
+    expect(new Set(ids).size).toBe(2);
+    request = await updateSubmittedRequest(db,request,{shipmentDrafts:[
+        {...request.shipmentDrafts![0]!,eta:'2026-11-03'},
+        request.shipmentDrafts![1]!,
+    ]});
+    expect(request.shipmentDrafts?.map(row => row.shipmentId)).toEqual(ids);
+});
+
 it('sends one shipment ETA without requiring or marking the other shipment sent', async () => {
     const {surplusDb} = await import('./helpers/surplusDb');
     const {ensureSubmittedRequest,updateSubmittedRequest} = await import('../server/utils/submittedRequests');

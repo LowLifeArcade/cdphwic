@@ -286,6 +286,27 @@ it('sends ETA without requiring hidden packaging fields when quantity tracking i
   const saved=await put(event as never);expect(saved.request.shipments![0]!.etaSentAt).toBeTruthy();
  }finally{vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:true,shipmentCaseReconciliation:true,shipmentPotentialOverDelivery:true}}));}
 });
+it('publishes an ETA by shipment ID through the request update route',async()=>{
+ const event=await fixture();event.identity='internal';
+ await saveIssuance(event);
+ vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:false}}));
+ try{
+  let before=(await submittedRequest(event.db,1000998,getDemoUser('internal')))!;
+  const {updateSubmittedRequest}=await import('../server/utils/submittedRequests');
+  before=await updateSubmittedRequest(event.db,before,{status:'in_progress'});
+  event.body={revision:before.revision??0,shipmentDrafts:[
+   {eta:'2026-11-01',casesShipped:1,carrier:'ups',trackingNumbers:['FIRST']},
+   {eta:'2026-11-02',casesShipped:2,carrier:'fedex',trackingNumbers:['SECOND']},
+  ]};
+  let saved=(await put(event as never)).request;
+  const secondId=saved.shipmentDrafts![1]!.shipmentId!;
+  event.body={revision:saved.revision??0,shipmentDrafts:saved.shipmentDrafts,sendEtaShipmentId:secondId};
+  saved=(await put(event as never)).request;
+  expect(saved.shipments).toHaveLength(1);
+  expect(saved.shipments![0]).toMatchObject({shipmentId:secondId,trackingNumbers:['SECOND'],etaSentAt:expect.any(String)});
+  expect(saved.status).toBe('in_progress');
+ }finally{vi.stubGlobal('useRuntimeConfig',()=>({public:{shipmentQuantityTracking:true,shipmentCaseReconciliation:true,shipmentPotentialOverDelivery:true}}));}
+});
 async function saveIssuance(event:Awaited<ReturnType<typeof fixture>>){
  const {updateSubmittedRequest}=await import('../server/utils/submittedRequests');
  const previous=(await submittedRequest(event.db,1000998,getDemoUser('internal')))!;

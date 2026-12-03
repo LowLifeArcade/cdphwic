@@ -16,7 +16,7 @@ import {
 import { originalCaseApproval } from '../../../shared/shipmentCaseTracking';
 import { applyShipmentIssue, type ShipmentIssueCommand } from '../../../shared/shipmentIssues';
 import { shipmentDispatched } from '../../../shared/shipmentReceipts';
-import { requestShipments } from '../../../shared/requestShipments';
+import { requestShipments, resolveShipmentCommandIndex } from '../../../shared/requestShipments';
 import { splitOrderFulfillmentComplete } from '../../../shared/fulfillmentAllocations';
 import { nextRecord, writeRecord } from './persistence';
 
@@ -128,10 +128,11 @@ async function prepareCatalogReceiptPackaging(
     };
     const normalized = await Promise.all(
         selections.map(async (selection) => {
+            const index = resolveShipmentCommandIndex(rows, selection);
             if (selection.catalogUnitsPerCase === undefined) {
-                return selection;
+                return { ...selection, index };
             }
-            const row = rows[selection.index];
+            const row = rows[index];
             if (!row || shipmentReceiptKey(row) !== selection.key || validUnitSize(row.unitsPerCase)) {
                 fail();
             }
@@ -139,14 +140,15 @@ async function prepareCatalogReceiptPackaging(
             if (!validUnitSize(size) || size !== selection.catalogUnitsPerCase) {
                 fail();
             }
-            rows[selection.index] = {
+            rows[index] = {
                 ...row!,
                 unitsPerCase: size,
             };
             changed = true;
             return {
                 ...selection,
-                key: shipmentReceiptKey(rows[selection.index]!),
+                key: shipmentReceiptKey(rows[index]!),
+                index,
             };
         }),
     );

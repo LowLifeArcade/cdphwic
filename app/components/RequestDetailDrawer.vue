@@ -32,7 +32,7 @@ import {validateRequestedMonths} from '~/../shared/requestMonthSelection';
 import {editableRequestFormulas,requestFormulaUpdates} from '~/../shared/requestFormulaEditing';
 import { formulaEntryName, validateFormulaEntry, validateFormulaSelection, type FormulaEntry } from '~/../shared/formulaEntries';
 import { shipmentReceived, allShipmentsConfirmed, shipmentReceiptKey, type ShipmentReceiptSelection } from '~/../shared/shipmentReceipts';
-import {staffShipmentRows,shipmentHasUnsentChanges} from '~/../shared/shipmentPublishing';
+import {staffShipmentRows,shipmentHasUnsentChanges,publishedShipmentForDraft,publishedShipmentIndex} from '~/../shared/shipmentPublishing';
 import {blankShipment,hasShipmentDetails,requestShipments,validateShipments,type RequestShipment} from '~/../shared/requestShipments';
 import { formatDisplayDate, requestFormulas, participantNames, formulaFormLabel, providerAddressLines, submissionDateOnly } from '~/../shared/requestPresentation';
 import { validateDiagnoses } from '~/../shared/diagnosisCatalog';
@@ -172,7 +172,8 @@ const hasExistingShipments=computed(()=>!!props.request&&[...(props.request.ship
 const canAccessShipping=computed(()=>hasSavedIssuance.value||hasExistingShipments.value);
 const displayedShipmentRows=computed(()=>{
     const rows=canStaffEdit.value?draft.shipments??[]:props.request?requestShipments(props.request):[];
-    return rows.flatMap((shipment,index)=>hasShipmentDetails(shipment)?[{shipment,index,displayIndex:0}]:[])
+    const published=props.request?requestShipments(props.request):[];
+    return rows.flatMap((shipment,index)=>hasShipmentDetails(shipment)?[{shipment,index,publishedIndex:publishedShipmentIndex(published,shipment,index),publishedShipment:publishedShipmentForDraft(published,shipment,index),displayIndex:0}]:[])
         .map((row,displayIndex)=>({...row,displayIndex}));
 });
 const reviewDetailsExpanded=ref(true);
@@ -442,7 +443,7 @@ async function saveDistributorOrder(formulaIndex: number, selection: { distribut
         : { failed: false, message: 'Planned order saved. Open Shipping when you’re ready to send the ETA.' };
 }
 
-async function save(updates: Partial<RequestRecord> & {reserveTransferIndex?:number;deleteShipmentIndex?:number;sendEtaShipmentIndex?:number;confirmShipmentReceipts?:ShipmentReceiptSelection[];recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number}} = draft, applySavedDraft?: (request: RequestRecord) => void) {
+async function save(updates: Partial<RequestRecord> & {reserveTransferIndex?:number;deleteShipmentIndex?:number;deleteShipmentId?:string;sendEtaShipmentIndex?:number;sendEtaShipmentId?:string;confirmShipmentReceipts?:ShipmentReceiptSelection[];recordLocalSurplusIssue?:{formulaIndex:number;month:string;units:number}} = draft, applySavedDraft?: (request: RequestRecord) => void) {
     if (!props.request) {
         return;
     }
@@ -675,7 +676,7 @@ async function confirmDeleteShipment(){
     if(index>=savedCount){
         draft.shipments?.splice(index,1);
     }else{
-        await save({deleteShipmentIndex:index});
+        await save({deleteShipmentIndex:index,deleteShipmentId:draft.shipments?.[index]?.shipmentId});
         if(error.value)return;
     }
     deletingShipmentIndex.value=null;
@@ -716,6 +717,7 @@ async function saveShipments(index?: number) {
     shippingSaveStatus.value = 'saving';
     sendingEtaIndex.value = index ?? null;
     const rows = draft.shipments ?? [];
+    const selected=index===undefined?undefined:rows[index];
     const validation = index === undefined
         ? validateShipments(rows.map(row=>({...row,etaSentAt:undefined})))
         : validateShipments([rows[index]!],true);
@@ -726,8 +728,19 @@ async function saveShipments(index?: number) {
         sendingEtaIndex.value = null;
         return;
     }
-    const wasPublished=index!==undefined && !!requestShipments(props.request??{})[index]?.etaSentAt;
-    await save({shipmentDrafts:rows, ...(index === undefined ? {} : {sendEtaShipmentIndex:index})});
+    const wasPublished=selected!==undefined && !!publishedShipmentForDraft(requestShipments(props.request??{}),selected,index!)?.etaSentAt;
+    if(index===undefined){
+        await save({shipmentDrafts:rows});
+    }else if(selected?.shipmentId){
+        await save({shipmentDrafts:rows,sendEtaShipmentId:selected.shipmentId});
+    }else{
+        await save({shipmentDrafts:rows});
+        if(!error.value&&props.request?.id===requestId){
+            const savedSelection=draft.shipments?.[index];
+            if(!savedSelection?.shipmentId)error.value='Shipment could not be identified. Reload and try again.';
+            else await save({shipmentDrafts:draft.shipments,sendEtaShipmentId:savedSelection.shipmentId});
+        }
+    }
     if (error.value && index !== undefined && requestId !== undefined) showEtaSendError(requestId, index, error.value);
     shippingSaveStatus.value = index === undefined ? (error.value ? 'failed' : 'saved') : 'idle';
     if(!error.value && index!==undefined)shipmentPublishNotice.value={index,updated:wasPublished};
@@ -1044,7 +1057,7 @@ async function saveAgencyUpdate() {
                 <p v-if="splitOrderTypesEnabled" v-for="progress in fulfillmentProgress(request).filter(row=>row.special.allocated>0)" :key="progress.formula" class="fulfillment-progress" role="status">
                     <strong>{{progress.formula}}</strong> · Standard: {{progress.standard.shipped}}/{{progress.standard.allocated}} case(s) shipped<template v-if="progress.standard.pending"> · {{progress.standard.pending}} Standard case(s) pending</template> · Special Order: {{progress.special.shipped}}/{{progress.special.allocated}} case(s) shipped<template v-if="progress.special.pending"> · {{progress.special.pending}} pending</template>
                 </p>
-                <details v-for="{shipment,index,displayIndex} in displayedShipmentRows" :key="index" :class="{'shipment-compact-row':shipmentFeatures.compactRows}" :open="!shipmentFeatures.compactRows">
+                <details v-for="{shipment,index,displayIndex,publishedIndex,publishedShipment} in displayedShipmentRows" :key="shipment.shipmentId??index" :class="{'shipment-compact-row':shipmentFeatures.compactRows}" :open="!shipmentFeatures.compactRows">
                     <summary v-if="shipmentFeatures.compactRows" class="shipment-compact-summary">
                         <span class="shipment-compact-title"><template v-if="displayedShipmentRows.length>1">Shipment {{displayIndex+1}} · </template>{{compactShipmentSummary(request,shipment).formula}} · {{shipmentFulfillmentType(request,shipment)==='special'?'Special Order':'Standard'}} · {{compactShipmentSummary(request,shipment).quantity}}</span>
                         <span class="shipment-compact-status">{{compactShipmentSummary(request,shipment).status}}</span>
@@ -1097,9 +1110,9 @@ async function saveAgencyUpdate() {
                     </div>
                     <p v-if="canStaffEdit && shipment.transferId && shipment.transferStatus==='reserved'" :class="{ 'transfer-awaiting-confirmation': !shipment.transferStockConfirmedAt }" role="status">{{shipment.transferStockConfirmedAt?'✓ Sending agency confirmed product availability. Provide the shipping labels and send shipping details.':'Awaiting confirmation that the sending Local Agency physically has the reserved product.'}}</p>
                     <TransferShippingLabels v-if="shipment.transferId" :transfer-id="shipment.transferId" :can-upload="canStaffEdit" :allow-upload="shipment.transferStatus==='reserved' && !!shipment.transferStockConfirmedAt" @ready="transferLabelsReady[shipment.transferId!]= $event" />
-                    <ShipmentReceiptPanel :key="`receipt-${request.id}-${index}`" v-if="requestShipments(request)[index]" :request="request" :shipment="requestShipments(request)[index]!" :index="index" :can-confirm="canRepEdit" @editing="value=>receiptEditors[index]=value" :catalog-units-per-case="shipmentCatalogSize(requestShipments(request)[index]!)" :disabled="saving" @updated="applyShipmentIssueResult" />
-                    <ShipmentCasePanel :key="`cases-${request.id}-${index}`" v-if="shipmentFeatures.quantityTracking && requestShipments(request)[index] && (!canStaffEdit || shipmentReceiptKey(shipment)===shipmentReceiptKey(requestShipments(request)[index]!))" :request="request" :shipment="requestShipments(request)[index]!" :index="index" :can-manage="canStaffEdit" :disabled="saving" @updated="applyShipmentIssueResult" />
-                    <ShipmentIssuePanel :key="`${request.id}-${index}`" v-if="requestShipments(request)[index] && (!canStaffEdit || shipmentReceiptKey(shipment)===shipmentReceiptKey(requestShipments(request)[index]!))" :request="request" :shipment="requestShipments(request)[index]!" :index="index" :can-report="canRepEdit" :receipt-editing="!!receiptEditors[index]" :catalog-units-per-case="shipmentCatalogSize(requestShipments(request)[index]!)" :disabled="saving" @updated="applyShipmentIssueResult" />
+                    <ShipmentReceiptPanel :key="`receipt-${request.id}-${shipment.shipmentId??index}`" v-if="publishedShipment && publishedIndex>=0" :request="request" :shipment="publishedShipment" :shipment-id="shipment.shipmentId" :index="publishedIndex" :can-confirm="canRepEdit" @editing="value=>receiptEditors[publishedIndex]=value" :catalog-units-per-case="shipmentCatalogSize(publishedShipment)" :disabled="saving" @updated="applyShipmentIssueResult" />
+                    <ShipmentCasePanel :key="`cases-${request.id}-${shipment.shipmentId??index}`" v-if="shipmentFeatures.quantityTracking && publishedShipment && publishedIndex>=0 && (!canStaffEdit || shipmentReceiptKey(shipment)===shipmentReceiptKey(publishedShipment))" :request="request" :shipment="publishedShipment" :shipment-id="shipment.shipmentId" :index="publishedIndex" :can-manage="canStaffEdit" :disabled="saving" @updated="applyShipmentIssueResult" />
+                    <ShipmentIssuePanel :key="`${request.id}-${shipment.shipmentId??index}`" v-if="publishedShipment && publishedIndex>=0 && (!canStaffEdit || shipmentReceiptKey(shipment)===shipmentReceiptKey(publishedShipment))" :request="request" :shipment="publishedShipment" :shipment-id="shipment.shipmentId" :index="publishedIndex" :can-report="canRepEdit" :receipt-editing="!!receiptEditors[publishedIndex]" :catalog-units-per-case="shipmentCatalogSize(publishedShipment)" :disabled="saving" @updated="applyShipmentIssueResult" />
                     <div v-if="shipment.shipmentSource==='agency'" class="shipping-save-action">
 
                         <template v-if="canStaffEdit && shipment.transferId && shipment.transferStatus==='reserved'">

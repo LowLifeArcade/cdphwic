@@ -27,10 +27,13 @@ it('keeps shipment drafts private and publishes only the selected update',async(
  const sent=await updateSubmittedRequest(db,base,{shipments:[row]},false,0);
  const drafts=[{...sent.shipments![0]!,eta:'2026-11-06'},{...row,eta:'',trackingNumbers:[]}];
  const saved=await updateSubmittedRequest(db,sent,{shipmentDrafts:drafts});
- expect(saved.shipments).toEqual(sent.shipments);
+ expect(saved.shipments).toHaveLength(1);
+ expect(saved.shipments![0]).toMatchObject({...sent.shipments![0],shipmentId:saved.shipmentDrafts![0]!.shipmentId});
  expect(saved.eta).toBe('2026-11-01');
  expect(saved.status).toBe(sent.status);
- expect(saved.shipmentDrafts).toEqual(drafts);
+ expect(saved.shipmentDrafts).toHaveLength(2);
+ expect(saved.shipmentDrafts?.[0]).toMatchObject({...drafts[0],shipmentId:saved.shipments![0]!.shipmentId});
+ expect(saved.shipmentDrafts?.[1]).toMatchObject({...drafts[1],shipmentId:expect.any(String)});
  const published=await updateSubmittedRequest(db,saved,{shipmentDrafts:drafts},false,0);
  expect(published.shipments![0]!.eta).toBe('2026-11-06');
  expect(published.shipments).toHaveLength(1);
@@ -59,7 +62,8 @@ it('saves a formula-specific distributor order plan without publishing an ETA or
  const request=await ensureSubmittedRequest(db,{id:9976,submissionId:'distributor-order-plan',agencyId:10,agencyMemberId:100,participantName:'Example',...first,requestedFormulas:[{...first,ouncesPrescribed:24},{...second,ouncesPrescribed:24}],status:'in_progress',shipments:[published]});
  const planned={shipmentSource:'distributor' as const,shipmentFormula:second,distributorId:'test-distributor',supplier:'Test Distributor',eta:'',casesShipped:2,unitsPerCase:6,carrier:'fedex' as const,trackingNumbers:[]};
  const updated=await updateSubmittedRequest(db,request,{shipmentDrafts:[published,planned]});
- expect(updated.shipments).toEqual(request.shipments);
+ expect(updated.shipments).toHaveLength(1);
+ expect(updated.shipments![0]).toMatchObject({...request.shipments![0],shipmentId:updated.shipmentDrafts![0]!.shipmentId});
  expect(updated.status).toBe(request.status);
  expect(updated.shipmentDrafts?.[1]).toMatchObject(planned);
  expect(updated.shipmentDrafts?.[1]?.etaSentAt).toBeUndefined();
@@ -114,7 +118,7 @@ it('moves sent ETAs to Shipped and completes only after every shipment is fully 
   const plans=Array.from({length:count},(_,index)=>({eta:`2026-11-${10+index}`,casesShipped:2,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:[`SYNTHETIC-${index}`]}));
   for(let index=0;index<count;index++){
    request=await updateSubmittedRequest(db,request,{shipmentDrafts:plans.map((plan,i)=>({...request.shipmentDrafts?.[i],...plan}))},false,index,3,undefined,false);
-   expect(request.status).toBe('shipped');
+   expect(request.status).toBe(index===count-1?'shipped':'in_progress');
   }
   for(let index=0;index<count;index++){
    const row=request.shipments![index]!;
@@ -123,4 +127,50 @@ it('moves sent ETAs to Shipped and completes only after every shipment is fully 
   }
   expect(request.receivedStatus).toBe('received');
  }
+});
+
+it('joins planned and published shipment rows by stable ID when publication order differs', async () => {
+ const {staffShipmentRows}=await import('../shared/shipmentPublishing');
+ const publishedSecond={shipmentId:'second',eta:'2026-11-03',etaSentAt:'2026-10-31',casesShipped:2,carrier:'fedex' as const,trackingNumbers:['SECOND']};
+ const publishedFirst={shipmentId:'first',eta:'2026-11-02',etaSentAt:'2026-10-30',casesShipped:1,carrier:'ups' as const,trackingNumbers:['FIRST']};
+ const request={
+  productName:'Example',
+  shipmentDrafts:[
+   {...publishedFirst,eta:'2026-11-04',trackingNumbers:['FIRST-UPDATED']},
+   publishedSecond,
+  ],
+  shipments:[publishedSecond,publishedFirst],
+ } as any;
+ const rows=staffShipmentRows(request);
+ expect(rows.map(row=>row.shipmentId)).toEqual(['first','second']);
+ expect(rows.map(row=>row.trackingNumbers)).toEqual([['FIRST-UPDATED'],['SECOND']]);
+ expect(rows.map(row=>row.etaSentAt)).toEqual(['2026-10-30','2026-10-31']);
+});
+
+it('falls back to positional matching for legacy shipment rows without IDs', async () => {
+ const {staffShipmentRows}=await import('../shared/shipmentPublishing');
+ const published={eta:'2026-11-02',etaSentAt:'2026-10-30',casesShipped:1,carrier:'ups' as const,trackingNumbers:['A']};
+ const request={shipmentDrafts:[{...published,eta:'2026-11-04'}],shipments:[published]} as any;
+ expect(staffShipmentRows(request)[0]).toMatchObject({eta:'2026-11-04',etaSentAt:'2026-10-30'});
+});
+
+it('sends the second planned shipment before the first without changing their identities', async () => {
+ const {db}=surplusDb();
+ const base=await ensureSubmittedRequest(db,{id:9988,submissionId:'independent-out-of-order-etas',agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Example',status:'in_progress'});
+ const plans=[
+  {eta:'2026-11-02',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['FIRST']},
+  {eta:'2026-11-03',casesShipped:2,unitsPerCase:6,carrier:'fedex' as const,trackingNumbers:['SECOND']},
+ ];
+ let request=await updateSubmittedRequest(db,base,{shipmentDrafts:plans});
+ const [firstId,secondId]=request.shipmentDrafts!.map(row=>row.shipmentId!);
+ request=await updateSubmittedRequest(db,request,{shipmentDrafts:request.shipmentDrafts},false,undefined,3,undefined,false,secondId);
+ expect(request.shipments).toHaveLength(1);
+ expect(request.shipments![0]).toMatchObject({shipmentId:secondId,eta:'2026-11-03',trackingNumbers:['SECOND'],etaSentAt:expect.any(String)});
+ expect(request.shipmentDrafts?.map(row=>row.shipmentId)).toEqual([firstId,secondId]);
+ expect(request.status).toBe('in_progress');
+ request=await updateSubmittedRequest(db,request,{shipmentDrafts:request.shipmentDrafts},false,undefined,3,undefined,false,firstId);
+ expect(request.shipments?.map(row=>row.shipmentId)).toEqual([secondId,firstId]);
+ expect(request.shipments?.map(row=>row.trackingNumbers)).toEqual([['SECOND'],['FIRST']]);
+ expect(request.shipments?.every(row=>row.etaSentAt)).toBe(true);
+ expect(request.status).toBe('shipped');
 });

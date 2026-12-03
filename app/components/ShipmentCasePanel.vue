@@ -7,7 +7,7 @@ import type {RequestShipment} from '~/../shared/requestShipments';
 import {requestShipments} from '~/../shared/requestShipments';
 import {shipmentReceived,shipmentDispatched,shipmentReceiptKey} from '~/../shared/shipmentReceipts';
 import {shipmentReceivedCases,shipmentDisposedCases,shipmentCaseKey,type ShipmentCaseCommand} from '~/../shared/shipmentCaseTracking';
-const props=defineProps<{request:RequestRecord;shipment:RequestShipment;index:number;canManage:boolean;disabled?:boolean}>();
+const props=defineProps<{request:RequestRecord;shipment:RequestShipment;shipmentId?:string;index:number;canManage:boolean;disabled?:boolean}>();
 const emit=defineEmits<{updated:[request:RequestRecord]}>();
 const identity=useState<'admin'|'agency'|'internal'>('demo-identity',()=> 'admin');
 const mode=ref<ShipmentCaseCommand['action']|null>(null);
@@ -25,7 +25,7 @@ function start(action:ShipmentCaseCommand['action']) {
 async function submit(action=mode.value) {
     if (!action) return;
     const editing=action!=='replacement';
-    const command:ShipmentCaseCommand={expectedReplacements:requestShipments(props.request).filter(row=>row.replacementFor===props.index).length,index:props.index,key:editing?key.value:shipmentReceiptKey(props.shipment),expectedCases:editing?expectedCases.value:shipmentCaseKey(props.shipment),action,...(editing?{cases:cases.value===''?undefined:Number(cases.value),looseUnits:Number(loose.value),fromDamaged:fromDamaged.value,notes:notes.value}:{})};
+    const command:ShipmentCaseCommand={expectedReplacements:requestShipments(props.request).filter(row=>row.replacementFor===props.index).length,...(props.shipmentId?{shipmentId:props.shipmentId}:{index:props.index}),key:editing?key.value:shipmentReceiptKey(props.shipment),expectedCases:editing?expectedCases.value:shipmentCaseKey(props.shipment),action,...(editing?{cases:cases.value===''?undefined:Number(cases.value),looseUnits:Number(loose.value),fromDamaged:fromDamaged.value,notes:notes.value}:{})};
     saving.value=true;error.value='';feedback.value='';
     try {
         const result=await $fetch<{request:RequestRecord}>(`/api/requests/${props.request.id}`,{method:'PUT',headers:{'x-demo-user':identity.value},body:{shipmentCases:command}});

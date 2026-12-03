@@ -107,6 +107,7 @@ export interface RequestRecord {
     pendingSpecialOrders?: Array<{formulaKey:string;units:number;cases:number;looseUnits:number;unitsPerCase:number}>;
     deletedShipments?: Array<{shipment:NonNullable<RequestRecord['shipments']>[number];draft?:NonNullable<RequestRecord['shipments']>[number];deletedAt:string;deletedBy:number}>;
     shipments?: Array<{
+        shipmentId?: string;
         shipmentFormula?:import('./shipmentFormulas').ShipmentFormula;
         fulfillmentType?:'standard'|'special';
         fulfillmentType?:'standard'|'special';

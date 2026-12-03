@@ -27,7 +27,7 @@ describe('request operations UI', () => {
         expect(moreInfoDocuments).toContain('/more-info-attachments/${file.id}');
     });
     it('renders only shipment rows that contain shipment details',()=>{
-        expect(drawer).toContain('v-for="{shipment,index,displayIndex} in displayedShipmentRows"');
+        expect(drawer).toContain('v-for="{shipment,index,displayIndex,publishedIndex,publishedShipment} in displayedShipmentRows"');
         expect(drawer).toContain('displayedShipmentRows.length>1">Shipment {{displayIndex+1}}');
         expect(drawer).toContain('`Shipment ${displayIndex + 1}`');
         expect(drawer).not.toContain('!!props.request.shipmentDrafts?.length');
