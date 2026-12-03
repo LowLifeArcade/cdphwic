@@ -18,6 +18,12 @@ it('omits replacements, unrelated formulas, and unpublished orders',()=>{
  const request={...formula,shipments:[{...base,supplier:'Replacement',etaSentAt:'now',replacementFor:0},{...base,supplier:'Other',etaSentAt:'now',shipmentFormula:{productName:'Other',productForm:'powder' as const}},{...base,supplier:'Unpublished'}]};
  expect(issuanceSupplySources(request,authorization).rows.map(row=>row.label)).toEqual(['On Hand','Expected Surplus']);
 });
+it('counts published shipments persisted with a null replacement reference',()=>{
+ const request={...formula,shipments:[{...base,shipmentSource:'distributor' as const,supplier:'McKesson',etaSentAt:'now',receivedAt:'later',replacementFor:null as number|null}]};
+ const result=issuanceSupplySources(request,authorization);
+ expect(result.rows).toContainEqual(expect.objectContaining({label:'Shipped from McKesson',units:4}));
+ expect(remainingSupplyOrder(request,authorization).needed).toBe(12);
+});
 it('includes selected transfers only in the staff draft view',()=>{
  const request={...formula,shipments:[{...base,shipmentSource:'agency' as const,sourceLotId:'lot',sourceAgencyName:'Sonoma County',unitsToTransfer:1}]};
  expect(issuanceSupplySources(request,authorization).rows).toHaveLength(2);
