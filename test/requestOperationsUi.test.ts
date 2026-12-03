@@ -118,7 +118,7 @@ describe('request operations UI', () => {
     });
     it('saves unsaved Issuance when planning a distributor order', () => {
         const saveOrder = drawer.slice(drawer.indexOf('async function saveDistributorOrder('), drawer.indexOf('async function save('));
-        expect(saveOrder).toMatch(/await saveStaffFields\(false\)[\s\S]*?staffShipmentRows\(request\)/);
+        expect(saveOrder).toMatch(/await saveStaffFields\(false\)[\s\S]*?shipmentRows/);
         expect(drawer).not.toContain('Save Issuance</button>');
         expect(distributorOrder).toContain('Save Planned Order also saves Issuance.');
         expect(distributorOrder).not.toContain('props.issuanceSaved && !props.busy');
@@ -316,10 +316,18 @@ describe('request operations UI', () => {
     });
     it('saves the Issuance before writing a distributor plan and reports either failure', () => {
         const saveOrder = drawer.slice(drawer.indexOf('async function saveDistributorOrder('), drawer.indexOf('async function save('));
-        expect(saveOrder).toMatch(/await saveStaffFields\(false\)[\s\S]*?if \(error\.value\)[\s\S]*?return;[\s\S]*?staffShipmentRows\(request\)/);
+        expect(saveOrder).toMatch(/await saveStaffFields\(false\)[\s\S]*?if \(error\.value\)[\s\S]*?return;[\s\S]*?shipmentRows/);
         expect(saveOrder).toContain('Select a formula in Issuance before planning this order.');
         expect(saveOrder).toContain('Select a distributor before planning this order.');
         expect(saveOrder).toContain('Review Issuance and try again.');
+    });
+
+    it('preserves unsaved shipment drafts while saving Issuance and a distributor order',()=>{
+        const saveOrder=drawer.slice(drawer.indexOf('async function saveDistributorOrder('),drawer.indexOf('async function save('));
+        expect(saveOrder).toMatch(/const shipmentRows=\(draft\.shipments\?\?staffShipmentRows\(request\)\)/);
+        expect(saveOrder).toMatch(/await saveStaffFields\(false\)[\s\S]*?draft\.shipments=shipmentRows/);
+        expect(saveOrder).toContain('shipmentDrafts: [...shipmentRows, row]');
+        expect(saveOrder).toContain('draft.shipments=staffShipmentRows(updated)');
     });
 
     it('blocks new distributor orders when no additional order is needed while keeping planned orders clearable', () => {

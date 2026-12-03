@@ -413,29 +413,26 @@ async function saveDistributorOrder(formulaIndex: number, selection: { distribut
         distributorOrderFeedback[key] = { failed: true, message: 'Select a distributor before planning this order.' };
         return;
     }
+    const shipmentRows=(draft.shipments??staffShipmentRows(request)).map(row=>({...row,trackingNumbers:[...row.trackingNumbers]}));
     await saveStaffFields(false);
     if (props.request?.id !== request.id) return;
     if (error.value) {
         distributorOrderFeedback[key] = { failed: true, message: error.value };
         return;
     }
+    draft.shipments=shipmentRows;
     const savedFormula = shipmentFormulaOptions(request).find(saved => shipmentFormulaKey(saved) === shipmentFormulaKey(formula));
     if (!savedFormula) {
         distributorOrderFeedback[key] = { failed: true, message: 'The selected formula could not be saved. Review Issuance and try again.' };
         return;
     }
-    const savedRows = staffShipmentRows(request);
     const row: RequestShipment = {
         ...blankShipment(), shipmentSource: 'distributor', shipmentFormula: savedFormula,
         distributorId: distributor.id, supplier: distributor.name, casesShipped: selection.cases,
         unitsPerCase: selection.unitsPerCase, fulfillmentType: selection.fulfillmentType,
     };
-    await save({ shipmentDrafts: [...savedRows, row] }, updated => {
-        const persisted = staffShipmentRows(updated)[savedRows.length];
-        if (!persisted) return;
-        const localRows = [...(draft.shipments ?? savedRows)];
-        localRows.splice(savedRows.length, 0, persisted);
-        draft.shipments = localRows;
+    await save({ shipmentDrafts: [...shipmentRows, row] }, updated => {
+        draft.shipments=staffShipmentRows(updated);
     });
     if (props.request?.id !== request.id) return;
     distributorOrderFeedback[key] = error.value
