@@ -16,6 +16,16 @@ export function hasShipmentDetails(row:Partial<RequestShipment>):boolean {
         row.replacedAt || row.replacementFor!==undefined
     );
 }
+export function hasUnpublishedShipmentDrafts(request:Pick<RequestRecord,'shipments'|'shipmentDrafts'>):boolean {
+    const published=request.shipments??[];
+    return (request.shipmentDrafts??[]).some((draft,index)=>{
+        if(!hasShipmentDetails(draft))return false;
+        const matched=draft.shipmentId
+            ? published.find(row=>row.shipmentId===draft.shipmentId) ?? (!published[index]?.shipmentId?published[index]:undefined)
+            : published[index];
+        return !matched;
+    });
+}
 export function requestShipments(request: Partial<RequestRecord>): RequestShipment[] {
     if (request.shipments !== undefined) return request.shipments.map(row => ({...row,trackingNumbers:[...row.trackingNumbers]}));
     const carriers = [...new Set(request.trackingNumbers?.map(row => row.carrier) ?? [])];

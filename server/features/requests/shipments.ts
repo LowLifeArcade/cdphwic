@@ -19,7 +19,7 @@ import {
 import { validateBreastfeeding } from '../../../shared/breastfeeding';
 import { validateRequestedMonths } from '../../../shared/requestMonthSelection';
 import { validateFormulaSelection } from '../../../shared/formulaEntries';
-import { requestShipments, shipmentUpdates, validateShipments } from '../../../shared/requestShipments';
+import { hasUnpublishedShipmentDrafts, requestShipments, shipmentUpdates, validateShipments } from '../../../shared/requestShipments';
 import { splitOrderFulfillmentComplete, validateShipmentAllocations } from '../../../shared/fulfillmentAllocations';
 import { validateFormulaAuthorizations } from '../../../shared/formulaAuthorizations';
 import { conflict, nextRecord, writeRecord } from './persistence';
@@ -497,8 +497,9 @@ export async function updateSubmittedRequest(
         ...previous,
         ...updates,
     };
-    if (updates.status === 'complete' && !splitOrderFulfillmentComplete(finalRequest)) {
-        updates.status = rows.every((row) => shipmentDispatched(finalRequest, row)) ? 'shipped' : 'in_progress';
+    const hasUnpublishedPlans=hasUnpublishedShipmentDrafts(finalRequest);
+    if (updates.status === 'complete' && (hasUnpublishedPlans || !splitOrderFulfillmentComplete(finalRequest))) {
+        updates.status = hasUnpublishedPlans ? 'in_progress' : rows.every((row) => shipmentDispatched(finalRequest, row)) ? 'shipped' : 'in_progress';
         updates.receivedStatus = 'shipped';
     }
     const baseline =

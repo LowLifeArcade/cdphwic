@@ -16,7 +16,7 @@ import {
 import { originalCaseApproval } from '../../../shared/shipmentCaseTracking';
 import { applyShipmentIssue, type ShipmentIssueCommand } from '../../../shared/shipmentIssues';
 import { shipmentDispatched } from '../../../shared/shipmentReceipts';
-import { requestShipments, resolveShipmentCommandIndex } from '../../../shared/requestShipments';
+import { hasUnpublishedShipmentDrafts, requestShipments, resolveShipmentCommandIndex } from '../../../shared/requestShipments';
 import { splitOrderFulfillmentComplete } from '../../../shared/fulfillmentAllocations';
 import { nextRecord, writeRecord } from './persistence';
 
@@ -189,11 +189,12 @@ export function keepSplitFulfillmentOpen<T extends Partial<RequestRecord>>(
         ...previous,
         ...updates,
     };
-    if (updates.status === 'complete' && !splitOrderFulfillmentComplete(merged)) {
+    const hasUnpublishedPlans=hasUnpublishedShipmentDrafts(merged);
+    if (updates.status === 'complete' && (hasUnpublishedPlans || !splitOrderFulfillmentComplete(merged))) {
         const rows = requestShipments(merged);
         return {
             ...updates,
-            status: rows.every((row) => shipmentDispatched(merged, row)) ? 'shipped' : 'in_progress',
+            status: hasUnpublishedPlans ? 'in_progress' : rows.every((row) => shipmentDispatched(merged, row)) ? 'shipped' : 'in_progress',
             receivedStatus: 'shipped',
         };
     }

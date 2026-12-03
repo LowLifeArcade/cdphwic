@@ -74,12 +74,27 @@ it('persists partial and final confirmations while rejecting a concurrent stale 
     const {surplusDb}=await import('./helpers/surplusDb');
     const {ensureSubmittedRequest,updateSubmittedRequest}=await import('../server/utils/submittedRequests');
     const {db}=surplusDb();
-    const original=await ensureSubmittedRequest(db,{...sample(),submissionId:'individual-receipts'});
+    const request=sample();request.shipmentDrafts=[...request.shipments!,{eta:'',casesShipped:0,carrier:'fedex',trackingNumbers:[]}];
+    const original=await ensureSubmittedRequest(db,{...request,submissionId:'individual-receipts'});
     const first=await updateSubmittedRequest(db,original,confirmShipmentReceipts(original,[{index:0,key:shipmentReceiptKey(original.shipments![0]!),receivedCases:(original.shipments![0]!).casesShipped,expectedReceipt:receiptQuantityKey(original.shipments![0]!)}],100));
     expect(first.status).toBe('shipped');
     await expect(updateSubmittedRequest(db,original,confirmShipmentReceipts(original,[{index:1,key:shipmentReceiptKey(original.shipments![1]!),receivedCases:(original.shipments![1]!).casesShipped,expectedReceipt:receiptQuantityKey(original.shipments![1]!)}],100))).rejects.toMatchObject({statusCode:409});
     const last=await updateSubmittedRequest(db,first,confirmShipmentReceipts(first,[{index:1,key:shipmentReceiptKey(first.shipments![1]!),receivedCases:(first.shipments![1]!).casesShipped,expectedReceipt:receiptQuantityKey(first.shipments![1]!)}],100));
     expect(last.status).toBe('complete');
+});
+it('keeps requests open while an unsent shipment draft remains after published receipts',async()=>{
+    const {surplusDb}=await import('./helpers/surplusDb');
+    const {ensureSubmittedRequest,updateSubmittedShipmentReceipt}=await import('../server/utils/submittedRequests');
+    const {db}=surplusDb();
+    const request=sample();
+    request.shipments=request.shipments!.map((row,index)=>({...row,shipmentId:`published-${index}`,etaSentAt:`2026-11-0${index+1}T00:00:00Z`}));
+    request.shipmentDrafts=[...request.shipments.map(row=>({...row,trackingNumbers:[...row.trackingNumbers]})),{shipmentId:'pending-third',eta:'',casesShipped:2,unitsPerCase:6,carrier:'fedex',trackingNumbers:[]}];
+    const saved=await ensureSubmittedRequest(db,{...request,submissionId:'published-receipts-with-pending-draft'});
+    const first=await updateSubmittedShipmentReceipt(db,saved,[{index:0,key:shipmentReceiptKey(saved.shipments![0]!),expectedReceipt:receiptQuantityKey(saved.shipments![0]!),receivedCases:2}],100);
+    const last=await updateSubmittedShipmentReceipt(db,first,[{index:1,key:shipmentReceiptKey(first.shipments![1]!),expectedReceipt:receiptQuantityKey(first.shipments![1]!),receivedCases:3}],100);
+    expect(last.status).toBe('in_progress');
+    expect(last.receivedStatus).toBe('shipped');
+    expect(last.shipmentDrafts?.[2]).toMatchObject({shipmentId:'pending-third',casesShipped:2,eta:''});
 });
 it('preserves receipts when an older staff screen saves shipment details',async()=>{
     const {surplusDb}=await import('./helpers/surplusDb');

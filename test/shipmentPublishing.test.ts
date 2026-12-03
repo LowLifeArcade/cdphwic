@@ -68,6 +68,15 @@ it('saves a formula-specific distributor order plan without publishing an ETA or
  expect(updated.shipmentDrafts?.[1]).toMatchObject(planned);
  expect(updated.shipmentDrafts?.[1]?.etaSentAt).toBeUndefined();
 });
+it('does not complete a request when an unsent shipment plan remains',async()=>{
+ const {db}=surplusDb();
+ const published=[0,1].map(index=>({shipmentId:`published-${index}`,eta:'2026-11-01',etaSentAt:`2026-10-3${index}`,casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:[`TRACK-${index}`],receivedAt:`2026-11-02T00:00:0${index}Z`,receiptConfirmed:true,receivedCases:1}));
+ const pending={shipmentId:'pending-third',eta:'',casesShipped:2,unitsPerCase:6,carrier:'fedex' as const,trackingNumbers:[]};
+ const request=await ensureSubmittedRequest(db,{id:9977,submissionId:'complete-with-unpublished-plan',agencyId:10,agencyMemberId:100,participantName:'Example',productName:'Example',status:'in_progress',shipments:published,shipmentDrafts:[...published,pending]});
+ const saved=await updateSubmittedRequest(db,request,{status:'complete',receivedStatus:'received'});
+ expect(saved.status).toBe('in_progress');
+ expect(saved.receivedStatus).toBe('shipped');
+});
 it('does not let a draft change receipt history or remove published shipments',async()=>{
  const {db}=surplusDb();
  const row={eta:'2026-11-01',casesShipped:1,unitsPerCase:6,carrier:'ups' as const,trackingNumbers:['A'],etaSentAt:'2026-10-30',receiptConfirmed:true,receivedCases:1};
