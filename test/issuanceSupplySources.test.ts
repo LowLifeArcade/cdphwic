@@ -57,6 +57,29 @@ it('distinguishes ETA publication, a recorded order date, and actual dispatch',(
  expect(issuanceSupplySources({...formula,shipments:[{...shipment,dispatched:true}]},authorization).rows[1]?.label).toBe('Shipped from McKesson');
  expect(issuanceSupplySources({...formula,shipments:[{...shipment,receiptConfirmed:true}]},authorization).rows[1]?.label).toBe('Shipped from McKesson');
 });
+it('matches reordered shipment drafts to published orders by stable ID across formulas',()=>{
+ const original={...base,shipmentId:'mckesson',shipmentSource:'distributor' as const,supplier:'McKesson',etaSentAt:'2026-11-17',dispatched:true,receiptConfirmed:true};
+ const otherFormula={productName:'Fortini',productForm:'ready-to-feed' as const};
+ const second={...base,shipmentId:'star',shipmentFormula:otherFormula,shipmentSource:'distributor' as const,supplier:'Star Medical',etaSentAt:'2026-11-18',dispatched:true,receiptConfirmed:true};
+ const replacement={...base,shipmentId:'replacement',shipmentSource:'distributor' as const,supplier:'McKesson',etaSentAt:'2026-11-19',dispatched:true,replacementFor:0};
+ const placeholder={eta:'',casesShipped:0,carrier:'fedex' as const,trackingNumbers:[],shipmentId:'placeholder'};
+ const planned={...base,shipmentId:'planned',shipmentSource:'distributor' as const,supplier:'Regional Distributor',distributorId:'regional',casesShipped:1};
+ const plannedOther={...planned,shipmentId:'planned-other',shipmentFormula:otherFormula,supplier:'Other Distributor',distributorId:'other'};
+ const published=[original,second,replacement];
+ const drafts=[
+  [placeholder,original,replacement,second,planned,plannedOther],
+  [second,plannedOther,placeholder,replacement,planned,original],
+ ];
+ for(const shipmentDrafts of drafts){
+  const request={...formula,requestedFormulas:[{...formula,ouncesPrescribed:1},{...otherFormula,ouncesPrescribed:1}],formulaAuthorizations:[{...formula,benefitIssuances:[]},{...otherFormula,benefitIssuances:[]}],shipments:shipmentDrafts};
+  const result=issuanceSupplySources(request,authorization,true,published);
+  expect(result.rows.map(row=>row.label)).toEqual(['On Hand','Shipped from McKesson','Planned from Regional Distributor · Special Order','Expected Surplus']);
+  expect(result.rows.filter(row=>row.stage==='planned')).toHaveLength(1);
+  const otherResult=issuanceSupplySources(request,{...otherFormula,totalUnitsIssued:8,unitsPerCase:4,benefitIssuances:[]},true,published);
+  expect(otherResult.rows.map(row=>row.label)).toEqual(['On Hand','Shipped from Star Medical · Special Order','Planned from Other Distributor · Special Order','Expected Surplus']);
+  expect(otherResult.rows.filter(row=>row.stage==='planned')).toHaveLength(1);
+ }
+});
 
 it('marks planned orders from distributors other than McKesson as Special Order',()=>{
  const request={...formula,shipments:[{...base,shipmentSource:'distributor' as const,supplier:'Regional Distributor',casesShipped:2}]};
