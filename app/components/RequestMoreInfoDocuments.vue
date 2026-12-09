@@ -11,8 +11,8 @@ const authorizationIncluded=authorizationAvailable;
 const visible=computed(()=>!!props.request.prescriptionAttachment||attachments.value.length>0||authorizationIncluded.value);
 function closeOnOutsideClick(event:MouseEvent){if(open.value&&!menuRoot.value?.contains(event.target as Node))open.value=false;}
 function closeOnEscape(event:KeyboardEvent){if(event.key==='Escape')open.value=false;}
-onMounted(()=>{document.addEventListener('click',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);});
-onBeforeUnmount(()=>{document.removeEventListener('click',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);});
+onMounted(()=>{document.addEventListener('click',closeOnOutsideClick,true);document.addEventListener('keydown',closeOnEscape);});
+onBeforeUnmount(()=>{document.removeEventListener('click',closeOnOutsideClick,true);document.removeEventListener('keydown',closeOnEscape);});
 async function download(url:string,fileName:string){
  busy.value=true;error.value='';
  try{

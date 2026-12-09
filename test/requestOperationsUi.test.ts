@@ -28,8 +28,8 @@ describe('request operations UI', () => {
     });
     it('labels the request document menu Documentation and closes it on outside click',()=>{
         expect(moreInfoDocuments).toContain('<strong>Documentation</strong>');
-        expect(moreInfoDocuments).toContain('document.addEventListener(\'click\',closeOnOutsideClick)');
-        expect(moreInfoDocuments).toContain('removeEventListener(\'click\',closeOnOutsideClick)');
+        expect(moreInfoDocuments).toContain('document.addEventListener(\'click\',closeOnOutsideClick,true)');
+        expect(moreInfoDocuments).toContain('removeEventListener(\'click\',closeOnOutsideClick,true)');
     });
     it('renders only shipment rows that contain shipment details',()=>{
         expect(drawer).toContain('v-for="{shipment,index,displayIndex,publishedIndex,publishedShipment} in displayedShipmentRows"');
