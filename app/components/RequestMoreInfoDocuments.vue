@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {RequestRecord} from '~/../shared/domain';
+import {completeRequestPdfFilename} from '#shared/completeRequestPdf';
 import {canGenerateAuthorizationForm} from '~/../shared/requestOperations';
 const props=defineProps<{request:RequestRecord}>();
 const identity=useState<'admin'|'agency'|'internal'>('demo-identity',()=> 'admin');
@@ -17,12 +18,12 @@ async function download(url:string,fileName:string){
  busy.value=true;error.value='';
  try{
   const blob=await $fetch<Blob>(url,{headers:{'x-demo-user':identity.value},responseType:'blob'});
-  const objectUrl=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=objectUrl;anchor.download=fileName;anchor.click();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+  const objectUrl=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=objectUrl;anchor.download=fileName;anchor.click();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
  }catch(e){error.value=(e as {data?:{statusMessage?:string}}).data?.statusMessage??'The request document could not be downloaded.';}
  finally{busy.value=false;}
 }
 function downloadFile(file:{id:string;fileName:string}){return download(`/api/requests/${props.request.id}/more-info-attachments/${file.id}`,file.fileName);}
-function downloadComplete(){return download(`/api/requests/${props.request.id}/complete-file.pdf`,`complete-request-${props.request.id}.pdf`);}
+function downloadComplete(){return download(`/api/requests/${props.request.id}/complete-file.pdf`,completeRequestPdfFilename(props.request));}
 </script>
 <template>
   <div v-if="visible" ref="menuRoot" class="request-more-info-documents">

@@ -26,6 +26,9 @@ describe('request operations UI', () => {
         expect(moreInfoDocuments).toContain('/complete-file.pdf');
         expect(moreInfoDocuments).toContain('/more-info-attachments/${file.id}');
     });
+    it('keeps document download URLs alive long enough for the browser to save them',()=>{
+        expect(moreInfoDocuments).toContain('setTimeout(()=>URL.revokeObjectURL(objectUrl),60000)');
+    });
     it('labels the request document menu Documentation and closes it on outside click',()=>{
         expect(moreInfoDocuments).toContain('<strong>Documentation</strong>');
         expect(moreInfoDocuments).toContain('document.addEventListener(\'click\',closeOnOutsideClick,true)');
