@@ -48,14 +48,14 @@ describe('request operations UI', () => {
         expect(drawer).toContain('hash===`#more-info-${id}`');
         expect(drawer).toContain('moreInfoExpanded.value=true');
     });
-    it('keeps transfer reservation independent from the broad Issuance save', () => {
+    it('saves the current issuance before reserving other agency stock', () => {
         const saveStaffFields=drawer.slice(drawer.indexOf('async function saveStaffFields('),drawer.indexOf('async function changeFormulaOrder('));
         expect(saveStaffFields).not.toContain('formulaOrders:');
         expect(saveStaffFields).toContain("if (requireNextSteps && !draft.nextSteps?.trim())");
         expect(saveStaffFields).toContain("error.value = 'Next Steps is required.'");
         expect(drawer).toContain('async function saveStaffFields(requireNextSteps=true)');
         const reserveTransfer=drawer.slice(drawer.indexOf('async function reserveIssuanceTransfer('),drawer.indexOf('const canRepEdit'));
-        expect(reserveTransfer).not.toContain('saveStaffFields');
+        expect(reserveTransfer).toMatch(/await saveStaffFields\(false\);[\s\S]*?if\(error\.value\)[\s\S]*?draft\.shipments=rows;[\s\S]*?await reserveShipmentTransfer\(index\);/);
         expect(saveStaffFields).toContain('...(requireNextSteps?{nextSteps:draft.nextSteps}:{})');
     });
     it('saves current formula issuance before publishing a shipment ETA',()=>{
@@ -328,19 +328,20 @@ describe('request operations UI', () => {
     it('keeps On Hand allocation saves and clears scoped to the selected formula and lot',()=>{
         expect(drawer).toContain('updateFormulaLocalSurplusAllocation(formulaAuthorizations(props.request),formulaIndex,lotId,units)');
         expect(drawer).toContain('await save({formulaAuthorizations:authorizations},()=>{});');
-        expect(drawer).toContain('@click="saveLocalSurplusAllocation(formulaIndex,lot.id,assignedLocalSurplusUnits(authorization,lot.id))"');
+        expect(drawer).toContain('@click="saveStaffFields(false)"');
         const clearOnHand=drawer.slice(drawer.indexOf('async function clearAndReleaseLocalSurplus('),drawer.indexOf('function localSurplusAvailable('));
         expect(clearOnHand).toContain('if(assigned<=0&&saved<=0)return;');
         expect(clearOnHand).toContain('if(saved>0){await saveLocalSurplusAllocation(formulaIndex,lotId,0);if(error.value)return;}');
         expect(clearOnHand).toContain('if(!error.value)setLocalSurplusAllocation(authorization,lotId,0);');
         expect(clearOnHand).not.toContain('saveStaffFields');
     });
-    it('clears only the selected agency-transfer row and reserves it without a broad Issuance save',()=>{
+    it('clears only the selected agency-transfer row and saves Issuance before reserving',()=>{
         const clearTransfer=drawer.slice(drawer.indexOf('async function clearIssuanceTransfer('),drawer.indexOf('async function reserveIssuanceTransfer('));
         const reserveTransfer=drawer.slice(drawer.indexOf('async function reserveIssuanceTransfer('),drawer.indexOf('const canRepEdit'));
         expect(clearTransfer).toContain('deleteShipmentId:shipmentId');
         expect(clearTransfer).toContain('draft.shipments=removeShipmentDraftRow(shipmentRows,index,shipmentId)');
-        expect(reserveTransfer).not.toContain('saveStaffFields');
+        expect(reserveTransfer).toContain('await saveStaffFields(false);');
+        expect(reserveTransfer).toContain('if(error.value){issuanceTransferMessage.value=error.value;return;}');
         expect(reserveTransfer).toContain('await reserveShipmentTransfer(index)');
         expect(drawer).toContain('await save({shipmentDrafts:draft.shipments,reserveTransferIndex:index},updated=>{draft.shipments=staffShipmentRows(updated);});');
     });
